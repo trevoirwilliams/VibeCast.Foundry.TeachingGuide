@@ -19,7 +19,8 @@ public sealed class HealthEndpointTests
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["Foundry:ProjectEndpoint"] = "https://example.openai.azure.com/",
-                        ["Foundry:ChatModelDeployment"] = "test-deployment"
+                        ["Foundry:ChatModelDeployment"] = "test-deployment",
+                        ["Foundry:ApiKey"] = "not-a-real-key-used-only-for-local-health-test"
                     });
                 });
             });
@@ -30,3 +31,4 @@ public sealed class HealthEndpointTests
         response.EnsureSuccessStatusCode();
     }
 }
+

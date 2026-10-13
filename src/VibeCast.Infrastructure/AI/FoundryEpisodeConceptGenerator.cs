@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -62,7 +63,9 @@ public sealed class FoundryEpisodeConceptGenerator(
         return new EpisodeConceptResult(content);
     }
 
-    public async IAsyncEnumerable<string> StreamAsync(GenerateEpisodeConceptRequest request, CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<string> StreamAsync(
+        GenerateEpisodeConceptRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         
@@ -140,3 +143,5 @@ public sealed class FoundryEpisodeConceptGenerator(
 
 
 }
+
+

@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddOptions<FoundryOptions>()
             .Bind(configuration.GetSection(FoundryOptions.SectionName))
             .ValidateDataAnnotations()
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey),
+                "Foundry:ApiKey is required for this API-key-authenticated checkpoint.")
             .ValidateOnStart();
 
         services.AddSingleton<IBlobStorage, LocalBlobStorage>();
@@ -83,3 +85,5 @@ public static class DependencyInjection
         return services;
     }
 }
+
+
