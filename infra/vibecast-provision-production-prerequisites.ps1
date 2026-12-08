@@ -39,19 +39,21 @@
     - The active Azure identity has permission to deploy the required resources.
 
 .EXAMPLE
-    .\infra\deploy-production-prerequisites.ps1
+    .\infra\vibecast-provision-production-prerequisites.ps1 -StorageAccountName "<your-storage-account>"
 
 .EXAMPLE
-    .\infra\deploy-production-prerequisites.ps1 `
-        -SubscriptionId "<your-subscription-id>"
+    .\infra\vibecast-provision-production-prerequisites.ps1 `
+        -SubscriptionId "<your-subscription-id>" -StorageAccountName "<your-storage-account>"
 #>
 
 param(
     # Optional. Use this when the signed-in account has access to more than one subscription.
     [string]$SubscriptionId = "",
 
-    # Existing Storage Account created earlier in the VibeCast course.
-    [string]$StorageAccountName = "vibecastkb90423471",
+    # Existing Storage Account in the selected deployment subscription.
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[a-z0-9]{3,24}$')]
+    [string]$StorageAccountName,
 
     # Resource group that will contain the new production hosting resources.
     [string]$ProductionResourceGroupName = "rg-vibecast-prod",
@@ -188,6 +190,8 @@ if ($null -eq $storage) {
 
 # main.prod.bicepparam reads these values with readEnvironmentVariable().
 # They are deployment metadata, not application secrets.
+$env:VIBECAST_STORAGE_ACCOUNT_NAME = $storage.name
+$env:VIBECAST_PRODUCTION_RESOURCE_GROUP = $ProductionResourceGroupName
 $env:VIBECAST_AZURE_LOCATION = $storage.primaryLocation
 $env:VIBECAST_STORAGE_RESOURCE_GROUP = $storage.resourceGroup
 $env:VIBECAST_STORAGE_SUBSCRIPTION_ID = $storage.id.Split("/")[2]
@@ -196,6 +200,8 @@ Write-Host ""
 Write-Host "Bicep environment variables:" -ForegroundColor Green
 
 @(
+    "VIBECAST_STORAGE_ACCOUNT_NAME",
+    "VIBECAST_PRODUCTION_RESOURCE_GROUP",
     "VIBECAST_AZURE_LOCATION",
     "VIBECAST_STORAGE_SUBSCRIPTION_ID",
     "VIBECAST_STORAGE_RESOURCE_GROUP"

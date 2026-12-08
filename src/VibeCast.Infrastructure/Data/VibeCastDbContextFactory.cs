@@ -1,6 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -12,7 +11,8 @@ public sealed class VibeCastDbContextFactory : IDesignTimeDbContextFactory<VibeC
     {
         string connectionString = args.FirstOrDefault()
             ?? Environment.GetEnvironmentVariable("ConnectionStrings__vibecast")
-            ?? "Host=localhost;Database=vibecast;Username=postgres";
+            ?? throw new InvalidOperationException(
+                "Set ConnectionStrings__vibecast or pass a connection string after --.");
 
         DbContextOptions<VibeCastDbContext> options =
             new DbContextOptionsBuilder<VibeCastDbContext>()
