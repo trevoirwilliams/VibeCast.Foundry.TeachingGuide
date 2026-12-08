@@ -21,6 +21,7 @@ param(
     [string]$IndexKnowledgeSourceName = "vibecast-index-ks",
     [string]$KnowledgeBaseName = "vibecast-kb",
     [string]$SourcePathField,
+    [string]$SemanticConfigurationName,
     [string]$ApiVersion = "2026-04-01"
 )
 
@@ -83,7 +84,7 @@ function Invoke-SearchRest {
         return Invoke-RestMethod @parameters
     }
     catch {
-        $details = $_.ErrorDetails.Message
+        $details = if ($null -ne $_.ErrorDetails) { $_.ErrorDetails.Message } else { $null }
         if ([string]::IsNullOrWhiteSpace($details)) {
             $details = $_.Exception.Message
         }
@@ -179,7 +180,7 @@ Write-Step "Inspect the generated index schema"
 
 $indexDefinition = Invoke-SearchRest `
     -Method GET `
-    -Path "indexes/$generatedIndexName?api-version=$ApiVersion"
+    -Path "indexes('$generatedIndexName')?api-version=$ApiVersion"
 
 $fields = @($indexDefinition.fields)
 $fields |
@@ -228,7 +229,7 @@ $sampleSearchBody = @{
 
 $sampleResults = Invoke-SearchRest `
     -Method POST `
-    -Path "indexes/$generatedIndexName/docs/search?api-version=$ApiVersion" `
+    -Path "indexes('$generatedIndexName')/docs/search.post.search?api-version=$ApiVersion" `
     -Body $sampleSearchBody
 
 if ($null -eq $sampleResults.value -or @($sampleResults.value).Count -eq 0) {
@@ -264,22 +265,32 @@ if ($confirmation -ne "YES") {
 
 Write-Step "Resolve the semantic configuration"
 
-$semanticConfigurationName = $null
-if ($null -ne $indexDefinition.semantic) {
-    $semanticConfigurationName = Get-PropertyValue `
-        -Object $indexDefinition.semantic `
-        -PropertyName "defaultConfiguration"
+if ($null -eq $indexDefinition.semantic) {
+    throw "The generated index does not expose a semantic configuration."
+}
 
-    if ([string]::IsNullOrWhiteSpace($semanticConfigurationName)) {
-        $configurations = @(Get-PropertyValue -Object $indexDefinition.semantic -PropertyName "configurations")
-        if ($configurations.Count -gt 0) {
-            $semanticConfigurationName = $configurations[0].name
+$configurations = @(Get-PropertyValue -Object $indexDefinition.semantic -PropertyName "configurations" |
+    Where-Object { $null -ne $_ })
+$configurationNames = @($configurations | ForEach-Object { $_.name })
+if ($configurationNames.Count -eq 0) {
+    throw "The generated index does not expose a semantic configuration."
+}
+
+if ([string]::IsNullOrWhiteSpace($SemanticConfigurationName)) {
+    $SemanticConfigurationName = Get-PropertyValue -Object $indexDefinition.semantic -PropertyName "defaultConfiguration"
+    if ([string]::IsNullOrWhiteSpace($SemanticConfigurationName)) {
+        if ($configurationNames.Count -eq 1) {
+            $SemanticConfigurationName = $configurationNames[0]
+        }
+        else {
+            Write-Host "Available semantic configurations: $($configurationNames -join ', ')"
+            $SemanticConfigurationName = Read-Host "Enter the configuration that prioritizes your chunk text"
         }
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($semanticConfigurationName)) {
-    throw "The generated index does not expose a semantic configuration. API 2026-04-01 requires one for this knowledge source."
+if ($SemanticConfigurationName -cnotin $configurationNames) {
+    throw "Semantic configuration '$SemanticConfigurationName' does not exist on this index."
 }
 
 Write-Host "Semantic configuration: $semanticConfigurationName"
