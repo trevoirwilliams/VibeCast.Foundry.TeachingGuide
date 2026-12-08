@@ -56,7 +56,6 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 
 builder.Services.AddVibeCastInfrastructure(builder.Configuration);
-builder.Services.AddHealthChecks();
 
 var otlpEndpoint = builder.Configuration["OpenTelemetry:OtlpEndpoint"];
 builder.Services.AddOpenTelemetry()
@@ -118,7 +117,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapHealthChecks("/health");
 app.MapRazorPages();
 app.MapGet("/media/{mediaAssetId:guid}/content",
     async (
