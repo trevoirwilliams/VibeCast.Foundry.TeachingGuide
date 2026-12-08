@@ -19,7 +19,8 @@ public sealed class HealthEndpointTests
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["Foundry:ProjectEndpoint"] = "https://example.openai.azure.com/",
-                        ["Foundry:ChatModelDeployment"] = "test-deployment"
+                        ["Foundry:ChatModelDeployment"] = "test-deployment",
+                        ["Foundry:ImageModelDeployment"] = "test-image-deployment"
                     });
                 });
             });
