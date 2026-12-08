@@ -157,7 +157,7 @@ Write-Step "Read the existing Blob knowledge source"
 
 $blobKnowledgeSource = Invoke-SearchRest `
     -Method GET `
-    -Path "knowledgesources/$BlobKnowledgeSourceName?api-version=$ApiVersion"
+    -Path "knowledgesources('$BlobKnowledgeSourceName')?api-version=$ApiVersion"
 
 $kind = Get-PropertyValue -Object $blobKnowledgeSource -PropertyName "kind"
 if ($kind -ne "azureBlob") {
@@ -302,7 +302,7 @@ $indexKnowledgeSourceBody = @{
 
 $indexKnowledgeSource = Invoke-SearchRest `
     -Method PUT `
-    -Path "knowledgesources/$IndexKnowledgeSourceName?api-version=$ApiVersion" `
+    -Path "knowledgesources('$IndexKnowledgeSourceName')?api-version=$ApiVersion" `
     -Body $indexKnowledgeSourceBody
 
 Write-Host "Configured knowledge source: $($indexKnowledgeSource.name)"
@@ -320,7 +320,7 @@ $knowledgeBaseBody = @{
 
 $knowledgeBase = Invoke-SearchRest `
     -Method PUT `
-    -Path "knowledgebases/$KnowledgeBaseName?api-version=$ApiVersion" `
+    -Path "knowledgebases('$KnowledgeBaseName')?api-version=$ApiVersion" `
     -Body $knowledgeBaseBody
 
 Write-Host "Configured knowledge base: $($knowledgeBase.name)"
@@ -329,11 +329,11 @@ Write-Step "Verify persisted configuration"
 
 $verifiedKnowledgeSource = Invoke-SearchRest `
     -Method GET `
-    -Path "knowledgesources/$IndexKnowledgeSourceName?api-version=$ApiVersion"
+    -Path "knowledgesources('$IndexKnowledgeSourceName')?api-version=$ApiVersion"
 
 $verifiedKnowledgeBase = Invoke-SearchRest `
     -Method GET `
-    -Path "knowledgebases/$KnowledgeBaseName?api-version=$ApiVersion"
+    -Path "knowledgebases('$KnowledgeBaseName')?api-version=$ApiVersion"
 
 if ($verifiedKnowledgeSource.kind -ne "searchIndex") {
     throw "Verification failed: '$IndexKnowledgeSourceName' is not a Search Index knowledge source."
@@ -364,10 +364,10 @@ Write-Host "Semantic configuration:  $semanticConfigurationName"
 Write-Host ""
 Write-Host "Add these values to VibeCast user secrets:" -ForegroundColor Yellow
 Write-Host ""
-Write-Host "dotnet user-secrets set `"KnowledgeRetrieval:SearchEndpoint`" `"$script:SearchEndpoint`" --project .\src\VibeCast.Web"
-Write-Host "dotnet user-secrets set `"KnowledgeRetrieval:KnowledgeBaseName`" `"$KnowledgeBaseName`" --project .\src\VibeCast.Web"
-Write-Host "dotnet user-secrets set `"KnowledgeRetrieval:KnowledgeSourceName`" `"$IndexKnowledgeSourceName`" --project .\src\VibeCast.Web"
-Write-Host "dotnet user-secrets set `"KnowledgeRetrieval:SourcePathField`" `"$SourcePathField`" --project .\src\VibeCast.Web"
+Write-Host "dotnet user-secrets set `"KnowledgeStorage:SearchEndpoint`" `"$script:SearchEndpoint`" --project .\src\VibeCast.Web"
+Write-Host "dotnet user-secrets set `"KnowledgeStorage:KnowledgeBaseName`" `"$KnowledgeBaseName`" --project .\src\VibeCast.Web"
+Write-Host "dotnet user-secrets set `"KnowledgeStorage:KnowledgeSourceName`" `"$IndexKnowledgeSourceName`" --project .\src\VibeCast.Web"
+Write-Host "dotnet user-secrets set `"KnowledgeStorage:SourcePathField`" `"$SourcePathField`" --project .\src\VibeCast.Web"
 
 Write-Host ""
 Write-Host "This Azure configuration is persistent." -ForegroundColor Cyan
