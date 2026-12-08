@@ -1,0 +1,83 @@
+using System.Runtime.CompilerServices;
+using System.Threading.RateLimiting;
+using Microsoft.Extensions.AI;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using VibeCast.Infrastructure.AI;
+
+namespace VibeCast.Application.Tests;
+
+[TestClass]
+public sealed class ChatResilienceClientTests
+{
+    [TestMethod]
+    public async Task DelayedProviderObservesTheDeadline()
+    {
+        using var limiter = CreateLimiter();
+        var provider = new WaitingChatClient();
+        using var client = new ChatResilienceClient(
+            provider, TimeSpan.FromSeconds(1), limiter);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await client.GetResponseAsync(Array.Empty<ChatMessage>())
+                .WaitAsync(TimeSpan.FromSeconds(5));
+        });
+        Assert.AreEqual(1, provider.Calls);
+        Assert.IsTrue(provider.Token.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task ExhaustedLimiterDoesNotInvokeTheProvider()
+    {
+        using var limiter = CreateLimiter();
+        using var heldPermit = limiter.AttemptAcquire(1);
+        Assert.IsTrue(heldPermit.IsAcquired);
+        var provider = new WaitingChatClient();
+        using var client = new ChatResilienceClient(
+            provider, TimeSpan.FromSeconds(1), limiter);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await client.GetResponseAsync(Array.Empty<ChatMessage>())
+                .WaitAsync(TimeSpan.FromSeconds(5));
+        });
+        Assert.AreEqual(0, provider.Calls);
+    }
+
+    private static ConcurrencyLimiter CreateLimiter() =>
+        new(new ConcurrencyLimiterOptions
+        {
+            PermitLimit = 1,
+            QueueLimit = 0,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+        });
+
+    private sealed class WaitingChatClient : IChatClient
+    {
+        public int Calls { get; private set; }
+        public CancellationToken Token { get; private set; }
+
+        public async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            Token = cancellationToken;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "Unexpected"));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+}

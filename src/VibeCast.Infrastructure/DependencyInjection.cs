@@ -214,11 +214,11 @@ public static class DependencyInjection
                 logger);
 
             IChatClient resilientProviderClient = new ChatResilienceClient(
-                providerClient,
+                monitoredProviderClient,
                 TimeSpan.FromSeconds(options.ChatTimeoutSeconds),
                 rateLimiter);
 
-            return new ChatClientBuilder(monitoredProviderClient)
+            return new ChatClientBuilder(resilientProviderClient)
             .UseFunctionInvocation(
                 loggerFactory,
                 functionClient =>
