@@ -1,7 +1,15 @@
-# VibeCast — Build Multimodal AI Features with Microsoft Foundry
+# VibeCast — Chapter 8 speech and document workflows
 
-**Branch:** `section-06-episode-media-complete`  
-**Checkpoint:** Section completion reference
+**Branch:** `book-chapter-08-speech-document-workflows`  
+**Checkpoint:** Finished Chapter 8 book reference
+
+Continue from your Chapter 7 working copy or use `book-chapter-07-image-workflows` to begin the Chapter 8 activities. For scaffolded speech and document exercises, consult `PRACTICE.md` and the setup instructions on `section-06-episode-media-practice`. Use this Chapter 8 reference to compare your finished implementation. The `main` branch is the navigation index.
+
+## Chapter 8 configuration
+
+In Content Understanding, map the `prebuilt-analyzer-completion-mini` alias used by `prebuilt-documentSearch` to a deployment of `gpt-5.2`. Verify the analyzer's supported models on the target resource using the 2025-11-01 API before submitting a document. Configure `text-embedding-3-large` for the embedding alias where the selected analyzer configuration requires it. Set `Foundry:ChatModelDeployment` to the structured-output-capable chat deployment already used by your application. This is a separate application setting from the analyzer alias. The relevance assessment starts with the completed example's 10,500 output-token cap.
+
+The local sample checks the document before reserving a cloud analysis attempt. It accepts PDF files up to 25 pages and UTF-8 text up to 50,000 UTF-16 code units. Each owner can submit 10 attempts per UTC day per running application instance. A submitted attempt counts even when the service fails. The in-memory count resets on process restart. The existing 24,000-character extracted-context cap still applies to the separate chat request.
 
 Analyze artwork, generate validated promotional images, transcribe recordings and assess supporting documents for an episode.
 

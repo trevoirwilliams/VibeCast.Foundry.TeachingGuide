@@ -205,6 +205,7 @@ public static class DependencyInjection
         services.AddScoped<IArtworkAnalysisService, FoundryArtworkAnalysisService>();
         services.AddScoped<IEpisodeArtworkGenerationService, FoundryEpisodeArtworkGenerationService>();
         services.AddScoped<IEpisodeTranscriptionService, FoundryEpisodeTranscriptionService>();
+        services.AddSingleton<DocumentAnalysisQuota>();
         services.AddScoped<IEpisodeResourceAnalysisService, FoundryEpisodeResourceAnalysisService>();
         return services;
     }

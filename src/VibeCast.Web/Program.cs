@@ -148,9 +148,16 @@ app.MapGet("/media/{mediaAssetId:guid}/content",
         httpContext.Response.Headers.CacheControl =
             "private, no-store";
 
+        httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        bool inline = media.ContentType.ToLowerInvariant() is
+            "image/png" or "image/jpeg" or "image/webp" or "image/gif" or
+            "audio/wav" or "audio/mpeg" or "audio/mp4";
+
         return Results.Stream(
             media.Content,
-            contentType: media.ContentType,
+            contentType: inline ? media.ContentType : "application/octet-stream",
+            fileDownloadName: inline ? null : media.OriginalFileName,
             enableRangeProcessing: true);
     }).RequireAuthorization();
 

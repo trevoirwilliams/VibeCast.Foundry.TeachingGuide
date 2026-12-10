@@ -8,6 +8,7 @@ using Azure.AI.ContentUnderstanding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using UglyToad.PdfPig;
 using VibeCast.Application.Episodes;
 using VibeCast.Application.Media;
 using VibeCast.Application.Validation;
@@ -25,9 +26,16 @@ public class FoundryEpisodeResourceAnalysisService(
     IDbContextFactory<VibeCastDbContext> dbContextFactory,
     IValidator<SupportingSourceAssessmentValidationRequest>
         assessmentValidator,
+    DocumentAnalysisQuota analysisQuota,
     ILogger<FoundryEpisodeResourceAnalysisService> logger) : IEpisodeResourceAnalysisService
 {
-    private const string AnalyzerId ="prebuilt-documentSearch";
+    private const string AnalyzerId = "prebuilt-documentSearch";
+    private const int MaximumPdfPages = 25;
+    private const int MaximumTextCharacters = 50_000;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true);
 
     private const int MaximumSemanticContextCharacters = 24_000;
 
@@ -93,8 +101,12 @@ public class FoundryEpisodeResourceAnalysisService(
 
         await sourceStream.CopyToAsync(buffer, cancellationToken);
 
-        BinaryData binaryInput = BinaryData.FromBytes(buffer.ToArray());
+        byte[] documentBytes = buffer.ToArray();
+        ValidateDocumentSize(documentBytes, media.ContentType);
+        cancellationToken.ThrowIfCancellationRequested();
+        analysisQuota.ReserveAttempt(ownerId);
 
+        BinaryData binaryInput = BinaryData.FromBytes(documentBytes);
 
         Operation<AnalysisResult> operation = await contentUnderstandingClient
                 .AnalyzeBinaryAsync(
@@ -145,6 +157,44 @@ public class FoundryEpisodeResourceAnalysisService(
             assessment,
             ownerId,
             cancellationToken);
+    }
+
+    private static void ValidateDocumentSize(byte[] documentBytes, string contentType)
+    {
+        if (string.Equals(contentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            using PdfDocument document = PdfDocument.Open(documentBytes);
+            if (document.NumberOfPages > MaximumPdfPages)
+            {
+                throw new InvalidOperationException(
+                    $"Choose a PDF with no more than {MaximumPdfPages} pages.");
+            }
+
+            return;
+        }
+
+        int characterCount;
+        try
+        {
+            ReadOnlySpan<byte> text = documentBytes;
+            if (text.StartsWith(Encoding.UTF8.Preamble))
+            {
+                text = text[Encoding.UTF8.Preamble.Length..];
+            }
+
+            characterCount = StrictUtf8.GetCharCount(text);
+        }
+        catch (DecoderFallbackException exception)
+        {
+            throw new InvalidOperationException(
+                "Save the text document as UTF-8 and try again.", exception);
+        }
+
+        if (characterCount > MaximumTextCharacters)
+        {
+            throw new InvalidOperationException(
+                $"Choose a text document with no more than {MaximumTextCharacters:N0} characters.");
+        }
     }
 
     private async Task<EpisodeResourceAnalysisResult> PersistDecisionAsync(
