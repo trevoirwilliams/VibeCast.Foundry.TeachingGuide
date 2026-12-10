@@ -17,8 +17,6 @@ public class FoundryArtworkAnalysisService(
     ILogger<FoundryArtworkAnalysisService> logger)
     : IArtworkAnalysisService
 {
-    private const long MaximumImageSizeBytes = 20L * 1024L * 1024L;
-
     private static readonly JsonSerializerOptions JsonOptions =
     new(JsonSerializerDefaults.Web)
     {
@@ -164,11 +162,11 @@ public class FoundryArtworkAnalysisService(
                 nameof(request));
         }
 
-        if (request.SizeBytes <= 0 || request.SizeBytes > MaximumImageSizeBytes)
+        if (request.SizeBytes <= 0 || request.SizeBytes > AnalyzeArtworkRequest.MaximumImageSizeBytes)
         {
             throw new ArgumentException(
                 "Artwork must be larger than zero and " +
-                "no more than 20 MB.",
+                "no more than 20 MiB.",
                 nameof(request));
         }
 

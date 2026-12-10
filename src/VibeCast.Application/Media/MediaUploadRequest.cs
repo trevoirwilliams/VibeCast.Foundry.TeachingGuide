@@ -61,7 +61,7 @@ public sealed class MediaUploadValidator : IValidator<MediaUploadRequest>
 
         if (instance.SizeBytes <= 0 || instance.SizeBytes > MaximumSizeBytes)
         {
-            result.Add(nameof(instance.SizeBytes), "The file must be larger than zero and no more than 25 MB.");
+            result.Add(nameof(instance.SizeBytes), "The file must be larger than zero and no more than 25 MiB.");
         }
 
         if (string.IsNullOrWhiteSpace(instance.ContentType))

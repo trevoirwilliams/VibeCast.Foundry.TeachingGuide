@@ -45,4 +45,40 @@ public sealed class LocalBlobStorageTests
             }
         }
     }
+
+    [TestMethod]
+    public async Task SaveAsync_RemovesPartialFileAfterCopyFails()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"vibecast-storage-{Guid.NewGuid():N}");
+        var storage = new LocalBlobStorage(Options.Create(new BlobStorageOptions
+        {
+            RootPath = root
+        }));
+        await using var content = new FailingCopyStream();
+
+        try
+        {
+            await Assert.ThrowsExactlyAsync<IOException>(
+                () => storage.SaveAsync(content, "artwork.png", "image/png"));
+
+            Assert.AreEqual(0, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    private sealed class FailingCopyStream : MemoryStream
+    {
+        public override async Task CopyToAsync(
+            Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            await destination.WriteAsync(new byte[] { 0x89, 0x50 }, cancellationToken);
+            throw new IOException("Simulated upload interruption.");
+        }
+    }
 }

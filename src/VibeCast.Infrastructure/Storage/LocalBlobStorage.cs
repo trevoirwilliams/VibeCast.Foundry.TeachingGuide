@@ -22,9 +22,38 @@ public sealed class LocalBlobStorage(IOptions<BlobStorageOptions> options) : IBl
         var fullPath = ResolvePath(key);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
-        await using var target = File.Create(fullPath);
-        await content.CopyToAsync(target, cancellationToken);
-        return new StoredBlob(key, Path.GetFileName(originalFileName), contentType, target.Length);
+        bool created = false;
+        try
+        {
+            await using var target = new FileStream(
+                fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                bufferSize: 81920, useAsync: true);
+            created = true;
+            await content.CopyToAsync(target, cancellationToken);
+
+            return new StoredBlob(
+                key, Path.GetFileName(originalFileName), contentType, target.Length);
+        }
+        catch
+        {
+            if (created)
+            {
+                try
+                {
+                    File.Delete(fullPath);
+                }
+                catch (IOException)
+                {
+                    // Preserve the original upload failure.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // A private-storage sweep can retry the deletion.
+                }
+            }
+
+            throw;
+        }
     }
 
     public Task<Stream> OpenReadAsync(string storageKey, CancellationToken cancellationToken = default)

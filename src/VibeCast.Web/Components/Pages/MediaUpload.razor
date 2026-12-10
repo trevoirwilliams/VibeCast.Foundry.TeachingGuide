@@ -34,7 +34,7 @@
                        accept=".png,.jpg,.jpeg,.wav,.mp3,.m4a,.mp4,.pdf,.txt"
                        disabled="@isUploading" />
 
-            <div class="upload-icon">⇧</div>
+            <div class="upload-icon">?</div>
 
             <h2>Choose one media file</h2>
 
@@ -60,7 +60,7 @@
                                 ? "No reported content type"
                                 : selectedFile.ContentType
                         )
-                        · @FormatSize(selectedFile.Size)
+                        � @FormatSize(selectedFile.Size)
                     </small>
                 </div>
 
@@ -83,7 +83,7 @@
         else
         {
             <div class="alert alert-secondary">
-                This file will be added to the owner’s shared Media Library.
+                This file will be added to the owner's shared Media Library.
             </div>
         }
 
@@ -142,7 +142,7 @@
     </section>
 
     <aside class="surface-card guidance-card">
-        <div class="guidance-icon">⇢</div>
+        <div class="guidance-icon">?</div>
 
         <h2>Intake checks</h2>
 
@@ -251,7 +251,7 @@
                 exception,
                 "The selected media exceeded the upload limit or the stream ended unexpectedly.");
 
-            uploadError = exception.Message;
+            uploadError = "Check the file size and try uploading again.";
         }
         catch (OperationCanceledException) when (currentCancellation.IsCancellationRequested)
         {
@@ -311,6 +311,5 @@
     {
         CancellationTokenSource? cancellation = Interlocked.Exchange(ref uploadCancellation, null);
         cancellation?.Cancel();
-        cancellation?.Dispose();
     }
 }

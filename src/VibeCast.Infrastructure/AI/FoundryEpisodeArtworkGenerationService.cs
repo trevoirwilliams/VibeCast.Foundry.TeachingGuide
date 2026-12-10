@@ -129,6 +129,10 @@ public class FoundryEpisodeArtworkGenerationService(
 
         StoredBlob? storedBlob = null;
 
+        MediaAsset asset;
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(
+            cancellationToken);
+
         try
         {
             storedBlob = await blobStorage.SaveAsync(
@@ -137,7 +141,7 @@ public class FoundryEpisodeArtworkGenerationService(
                     ContentType,
                     cancellationToken);
 
-            MediaAsset asset = MediaAsset.Create(
+            asset = MediaAsset.Create(
                     episodeId: episode.Id,
                     ownerId: ownerId,
                     originalFileName:
@@ -159,36 +163,9 @@ public class FoundryEpisodeArtworkGenerationService(
                 generatedAtUtc:
                     generatedAtUtc);
 
-            await using VibeCastDbContext dbContext = await dbContextFactory.CreateDbContextAsync(
-                    cancellationToken);
-
             dbContext.MediaAssets.Add(asset);
 
             await dbContext.SaveChangesAsync(cancellationToken);
-
-            logger.LogInformation(
-                "Generated promotional artwork {MediaAssetId} " +
-                "for episode {EpisodeId}. ModelDeployment: " +
-                "{ModelDeployment}; PromptVersion: " +
-                "{PromptVersion}.",
-                asset.Id,
-                episode.Id,
-                foundryOptions.Value.ImageModelDeployment,
-                EpisodeArtworkPrompt.Version);
-
-            return new MediaAssetSummary(
-                Id: asset.Id,
-                EpisodeId: asset.EpisodeId,
-                OriginalFileName:
-                    asset.OriginalFileName,
-                ContentType:
-                    asset.ContentType,
-                SizeBytes:
-                    asset.SizeBytes,
-                Status:
-                    asset.Status,
-                CreatedAtUtc:
-                    asset.CreatedAtUtc);
         }
         catch
         {
@@ -201,6 +178,30 @@ public class FoundryEpisodeArtworkGenerationService(
 
             throw;
         }
+
+        logger.LogInformation(
+            "Generated promotional artwork {MediaAssetId} " +
+            "for episode {EpisodeId}. ModelDeployment: " +
+            "{ModelDeployment}; PromptVersion: " +
+            "{PromptVersion}.",
+            asset.Id,
+            episode.Id,
+            foundryOptions.Value.ImageModelDeployment,
+            EpisodeArtworkPrompt.Version);
+
+        return new MediaAssetSummary(
+            Id: asset.Id,
+            EpisodeId: asset.EpisodeId,
+            OriginalFileName:
+                asset.OriginalFileName,
+            ContentType:
+                asset.ContentType,
+            SizeBytes:
+                asset.SizeBytes,
+            Status:
+                asset.Status,
+            CreatedAtUtc:
+                asset.CreatedAtUtc);
     }
 }
 

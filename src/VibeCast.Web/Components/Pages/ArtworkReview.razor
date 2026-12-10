@@ -66,7 +66,7 @@ else
 
                     <small>
                         @workspace.ContentType
-                        · @MediaAssetHelpers.FormatSize(workspace.SizeBytes)
+                        � @MediaAssetHelpers.FormatSize(workspace.SizeBytes)
                     </small>
                 </div>
 
@@ -246,7 +246,7 @@ else
             {
                 <div class="empty-state compact mt-4">
                     <div class="empty-icon">
-                        ✦
+                        ?
                     </div>
 
                     <div>
@@ -349,6 +349,13 @@ else
         if (workspace is null || string.IsNullOrWhiteSpace(ownerId) || workspace.IsAccepted ||
             isAnalyzing)
         {
+            return;
+        }
+
+        if (workspace.SizeBytes > AnalyzeArtworkRequest.MaximumImageSizeBytes)
+        {
+            statusMessage = null;
+            errorMessage = "Artwork analysis accepts images up to 20 MiB. Upload a smaller copy.";
             return;
         }
 

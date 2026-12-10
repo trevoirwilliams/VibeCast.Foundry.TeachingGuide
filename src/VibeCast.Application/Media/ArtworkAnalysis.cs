@@ -7,7 +7,10 @@ public sealed record AnalyzeArtworkRequest(
     string EpisodeTitle,
     string OriginalFileName,
     string ContentType,
-    long SizeBytes);
+    long SizeBytes)
+{
+    public const long MaximumImageSizeBytes = 20L * 1024L * 1024L;
+}
 
 public sealed record ArtworkAnalysis(
     string AltText,

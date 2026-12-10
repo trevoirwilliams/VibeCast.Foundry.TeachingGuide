@@ -1,89 +1,17 @@
-# VibeCast — Section 04 AI Client Starter
+# VibeCast Chapter 7 image workflows
 
-This branch contains the production-shaped starter application for **Section 04: Foundations of Enterprise Generative AI for .NET**.
-
-The application presents a complete authenticated product shell so demonstrations can begin at the AI integration boundary rather than spending course time on ordinary Blazor, CRUD, database, and page-layout work.
-
-## Included
-
-- .NET 10 and C# 14
-- Blazor Web App using Interactive Server rendering
-- ASP.NET Core Identity with SQLite
-- Authenticated application shell with grouped navigation and responsive layout
-- Dashboard, episode list, episode brief form, and tabbed episode workspace
-- Media library and upload/processing form
-- Processing jobs, knowledge sources, editorial workflows, and approval queue
-- Evaluation, observability, and settings surfaces
-- EF Core context, initial migration, and development seed data
-- Episode, media asset, processing job, and user profile domain entities
-- Local blob-storage implementation behind `IBlobStorage`
-- Bounded channel-based background-job queue and hosted worker
-- Strongly typed configuration options
-- DataAnnotations plus application-level validators
-- Structured logging and OpenTelemetry tracing/metrics baseline
-- Multi-stage Dockerfile and Docker Compose configuration
-- Domain, application, and integration test projects
-- GitHub Actions CI
-
-## UI-scaffold boundary
-
-The authenticated pages intentionally use presentation data and visual states. They do **not** invoke EF Core business persistence, blob storage, background jobs, AI providers, retrieval, agents, evaluations, or telemetry queries.
-
-The existing infrastructure remains available for later course checkpoints, but the Section 04 pages expose clear seams where learners will add:
-
-- `IChatClient` and `IEmbeddingGenerator`
-- Microsoft Foundry connectivity
-- Structured output, validation, and repair
-- Multimodal processing
-- RAG ingestion and retrieval
-- Microsoft Agent Framework workflows
-- Human approval and durable execution
-- Evaluation and OpenTelemetry evidence
-
-## Authenticated routes
-
-- `/dashboard`
-- `/episodes`
-- `/episodes/create`
-- `/episodes/{id}`
-- `/media`
-- `/media/upload`
-- `/jobs`
-- `/knowledge`
-- `/knowledge/create`
-- `/workflows`
-- `/workflows/{id}`
-- `/approvals`
-- `/evaluations`
-- `/observability`
-- `/settings`
+This checkpoint accompanies Chapter 7 of *Generative AI for .NET Developers with Microsoft Foundry*. It includes private media intake, image analysis with editable alternative text, and promotional image generation. Use the accepted episode plan from Chapter 6 as input for generation.
 
 ## Run locally
 
-```bash
-dotnet restore
-dotnet build --configuration Release
-dotnet run --project src/VibeCast.Web
+Install the .NET 10 SDK and use the package versions in Directory.Packages.props. From the repository root:
+
+```shell
+dotnet restore VibeCast.sln
+dotnet build VibeCast.sln --no-restore
+dotnet run --project src/VibeCast.Web --launch-profile https
 ```
 
-Development seed account:
+Before launching the web project, set Foundry:ProjectEndpoint, Foundry:ApiKey, Foundry:ChatModelDeployment, and Foundry:ImageModelDeployment through .NET user secrets or environment variables. Use the Azure OpenAI resource endpoint and the names of your actual deployments. The chat deployment must support image input and structured outputs together. The image deployment must support a 1536 x 1024 PNG. This checkpoint includes migrations and applies them at startup. Use a separate development database and blob directory when comparing it with a build-along copy.
 
-- Email: `instructor@vibecast.local`
-- Password: `VibeCast!12345`
-
-The seed account is for local teaching use only. Replace or disable it outside the Development environment.
-
-## Data locations
-
-- SQLite: `.vibecast/vibecast.db`
-- Uploaded media: `.vibecast/blobs`
-
-## Docker
-
-```bash
-docker compose up --build
-```
-
-## Branch progression
-
-See [`docs/branch-strategy.md`](docs/branch-strategy.md). The corresponding completion checkpoint should be created as `section-04-ai-client-complete` after the AI client pipeline is implemented.
+For a clean build-along, start on [section-06-episode-media-start](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/section-06-episode-media-start). The chapter's image-only reference keeps its configuration focused on chat and image generation. The wider course completion branch also includes speech and document analysis.

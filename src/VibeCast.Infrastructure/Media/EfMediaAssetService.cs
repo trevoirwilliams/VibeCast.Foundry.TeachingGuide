@@ -57,20 +57,35 @@ public sealed class EfMediaAssetService(
         var contentType = MediaUploadValidator.GetCanonicalContentType(displayName);
         StoredBlob? blob = null;
 
+        MediaAsset asset;
         try
         {
             blob = await blobStorage.SaveAsync(content, displayName, contentType, cancellationToken);
 
-            await using var storedContent = await blobStorage.OpenReadAsync(blob.StorageKey, cancellationToken);
-            var signatureOk = await validator.HasExpectedSignatureAsync(storedContent, displayName, cancellationToken);
+            if (blob.SizeBytes <= 0 ||
+                blob.SizeBytes > MediaUploadValidator.MaximumSizeBytes)
+            {
+                await blobStorage.DeleteAsync(blob.StorageKey, CancellationToken.None);
+                return MediaUploadResult.Rejected(
+                    nameof(request.SizeBytes), "The stored file must be between 1 byte and 25 MiB.");
+            }
+
+            bool signatureOk;
+            await using (var storedContent =
+                await blobStorage.OpenReadAsync(blob.StorageKey, cancellationToken))
+            {
+                signatureOk = await validator.HasExpectedSignatureAsync(
+                    storedContent, displayName, cancellationToken);
+            }
 
             if (!signatureOk)
             {
                 await blobStorage.DeleteAsync(blob.StorageKey, CancellationToken.None);
-                return MediaUploadResult.Rejected(nameof(request.FileName), "The file contents do not match its extension.");
+                return MediaUploadResult.Rejected(
+                    nameof(request.FileName), "The file contents do not match its extension.");
             }
 
-            var asset = MediaAsset.Create(
+            asset = MediaAsset.Create(
                 episodeId: request.EpisodeId,
                 ownerId: ownerId,
                 originalFileName: blob.OriginalFileName,
@@ -81,13 +96,6 @@ public sealed class EfMediaAssetService(
             asset.MarkValidated();
             db.MediaAssets.Add(asset);
             await db.SaveChangesAsync(cancellationToken);
-
-            logger.LogInformation(
-                "Validated media asset {MediaAssetId} for episode {EpisodeId}.",
-                asset.Id,
-                asset.EpisodeId);
-
-            return MediaUploadResult.Accepted(ToSummary(asset));
         }
         catch
         {
@@ -98,6 +106,12 @@ public sealed class EfMediaAssetService(
 
             throw;
         }
+
+        logger.LogInformation(
+            "Validated media asset {MediaAssetId} for episode {EpisodeId}.",
+            asset.Id, asset.EpisodeId);
+
+        return MediaUploadResult.Accepted(ToSummary(asset));
     }
 
     public async Task<IReadOnlyList<MediaAssetSummary>> ListAsync(
