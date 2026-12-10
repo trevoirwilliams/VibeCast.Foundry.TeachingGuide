@@ -151,8 +151,8 @@ app.MapGet("/media/{mediaAssetId:guid}/content",
         httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
 
         bool inline = media.ContentType.ToLowerInvariant() is
-            "image/png" or "image/jpeg" or "image/webp" or "image/gif" or
-            "audio/wav" or "audio/mpeg" or "audio/mp4";
+            "image/png" or "image/jpeg" or
+            "audio/wav" or "audio/mpeg" or "audio/mp4" or "video/mp4";
 
         return Results.Stream(
             media.Content,

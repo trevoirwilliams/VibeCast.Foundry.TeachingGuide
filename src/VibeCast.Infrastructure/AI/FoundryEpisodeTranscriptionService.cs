@@ -53,6 +53,12 @@ public class FoundryEpisodeTranscriptionService(
                 "The recording must be attached to an episode.");
         }
 
+        if (asset.Status is not (MediaAssetStatus.Validated or MediaAssetStatus.Ready))
+        {
+            throw new InvalidOperationException(
+                "Only validated audio assets can be transcribed.");
+        }
+
         if (!MediaAssetHelpers.IsAudio(asset.ContentType))
         {
             throw new InvalidOperationException(
