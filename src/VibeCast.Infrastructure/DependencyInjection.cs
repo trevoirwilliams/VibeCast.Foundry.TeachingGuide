@@ -1,5 +1,7 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using Azure;
+using Azure.AI.ContentUnderstanding;
 using Azure.AI.OpenAI;
 using Azure.AI.Speech.Transcription;
 using Microsoft.EntityFrameworkCore;
@@ -164,6 +166,31 @@ public static class DependencyInjection
                 new Uri(options.Endpoint, UriKind.Absolute),
                 new ApiKeyCredential(options.ApiKey));
         });
+
+        services.AddOptions<ContentUnderstandingOptions>()
+            .Bind(configuration.GetSection(
+                ContentUnderstandingOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddSingleton<ContentUnderstandingClient>(sp =>
+        {
+            var options = sp
+                .GetRequiredService<IOptions<ContentUnderstandingOptions>>()
+                .Value;
+
+            return new ContentUnderstandingClient(
+                new Uri(options.Endpoint, UriKind.Absolute),
+                new AzureKeyCredential(options.ApiKey));
+        });
+
+        services.AddSingleton<DocumentAnalysisQuota>();
+        services.AddSingleton<
+            IValidator<SupportingSourceAssessmentValidationRequest>,
+            SupportingSourceAssessmentValidator>();
+        services.AddScoped<IEpisodeResourceAnalysisService,
+            FoundryEpisodeResourceAnalysisService>();
+
         services.AddScoped<
             IEpisodeConceptGenerator,
             FoundryEpisodeConceptGenerator>();

@@ -123,6 +123,42 @@ public class EfEpisodeService(IDbContextFactory<VibeCastDbContext> dbContextFact
             .FirstOrDefault();
 
 
+        var rows = await dbContext.EpisodeSupportingSources
+            .AsNoTracking()
+            .Where(s => s.OwnerId == ownerId && s.EpisodeId == episodeId)
+            .Select(s => new
+            {
+                s.Id,
+                s.MediaAssetId,
+                s.MediaAsset!.OriginalFileName,
+                s.MediaAsset.ContentType,
+                s.Summary,
+                s.RelevanceRationale,
+                s.RelevantPointsJson,
+                s.MatchedEvidenceRequirementsJson,
+                s.AnalyzerId,
+                s.RelevancePromptVersion,
+                s.AnalyzedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        var supportingSources = rows
+            .Select(s => new EpisodeSupportingSourceSummary(
+                s.Id,
+                s.MediaAssetId,
+                s.OriginalFileName,
+                s.ContentType,
+                s.Summary,
+                s.RelevanceRationale,
+                JsonSerializer.Deserialize<string[]>(
+                    s.RelevantPointsJson, JsonOptions) ?? [],
+                JsonSerializer.Deserialize<string[]>(
+                    s.MatchedEvidenceRequirementsJson, JsonOptions) ?? [],
+                s.AnalyzerId,
+                s.RelevancePromptVersion,
+                s.AnalyzedAtUtc))
+            .ToList();
+
         return new EpisodeDetails(
             Id: episode.Id,
             Title: episode.Title,
@@ -137,6 +173,7 @@ public class EfEpisodeService(IDbContextFactory<VibeCastDbContext> dbContextFact
             UpdatedAtUtc: episode.UpdatedAtUtc,
             AcceptedPlan: acceptedPlan,
             Transcript: transcript,
+            SupportingSources: supportingSources,
             MediaAssets: orderedMediaAssets);
     }
 

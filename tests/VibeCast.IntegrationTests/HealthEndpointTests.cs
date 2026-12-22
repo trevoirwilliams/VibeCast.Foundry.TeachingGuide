@@ -22,7 +22,9 @@ public sealed class HealthEndpointTests
                         ["Foundry:ChatModelDeployment"] = "test-deployment",
                         ["Foundry:ImageModelDeployment"] = "test-image-deployment",
                         ["Speech:Endpoint"] = "https://speech.example.invalid/",
-                        ["Speech:ApiKey"] = "local-test-only"
+                        ["Speech:ApiKey"] = "local-test-only",
+                        ["ContentUnderstanding:Endpoint"] = "https://documents.example.invalid/",
+                        ["ContentUnderstanding:ApiKey"] = "local-test-only"
                     });
                 });
             });
