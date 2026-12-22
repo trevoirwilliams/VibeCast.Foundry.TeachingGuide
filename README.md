@@ -5,7 +5,7 @@ This is the completed example for Chapter 8 of *Generative AI for .NET Developer
 | Chapter | Start | Finish |
 | --- | --- | --- |
 | 8 · Transcribing audio | [Chapter 7](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-07-image-workflows) | This branch |
-| 9 · Analyzing documents | This branch | [Chapter 9](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-08-speech-document-workflows) |
+| 9 · Analyzing documents | This branch | [Chapter 9](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-09-document-understanding) |
 
 ## Run the application
 
