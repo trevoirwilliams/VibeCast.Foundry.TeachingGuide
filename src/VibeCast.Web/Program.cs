@@ -135,13 +135,12 @@ app.MapGet("/media/{mediaAssetId:guid}/content",
             return Results.Unauthorized();
         }
 
-        ArtworkContent? artwork =
-            await mediaAssetService.OpenArtworkAsync(
-                mediaAssetId,
-                ownerId,
-                cancellationToken);
+        MediaContent? media = await mediaAssetService.OpenMediaAsync(
+            mediaAssetId,
+            ownerId,
+            cancellationToken);
 
-        if (artwork is null)
+        if (media is null)
         {
             return Results.NotFound();
         }
@@ -149,9 +148,17 @@ app.MapGet("/media/{mediaAssetId:guid}/content",
         httpContext.Response.Headers.CacheControl =
             "private, no-store";
 
+        httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        bool inline = media.ContentType.ToLowerInvariant() is
+            "image/png" or "image/jpeg" or
+            "audio/wav" or "audio/mpeg" or "audio/mp4" or "video/mp4";
+
         return Results.Stream(
-            artwork.Content,
-            artwork.ContentType);
+            media.Content,
+            contentType: inline ? media.ContentType : "application/octet-stream",
+            fileDownloadName: inline ? null : media.OriginalFileName,
+            enableRangeProcessing: true);
     }).RequireAuthorization();
 
 app.MapRazorComponents<App>()

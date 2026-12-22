@@ -34,7 +34,7 @@
                        accept=".png,.jpg,.jpeg,.wav,.mp3,.m4a,.mp4,.pdf,.txt"
                        disabled="@isUploading" />
 
-            <div class="upload-icon">?</div>
+            <div class="upload-icon">⇧</div>
 
             <h2>Choose one media file</h2>
 
@@ -60,7 +60,7 @@
                                 ? "No reported content type"
                                 : selectedFile.ContentType
                         )
-                        � @FormatSize(selectedFile.Size)
+                        · @FormatSize(selectedFile.Size)
                     </small>
                 </div>
 
@@ -83,7 +83,7 @@
         else
         {
             <div class="alert alert-secondary">
-                This file will be added to the owner's shared Media Library.
+                This file will be added to the owner’s shared Media Library.
             </div>
         }
 
@@ -121,14 +121,24 @@
                     and marked <strong>@uploadResult.Asset.Status</strong>.
                 </div>
 
-                <a class="alert-link" href="/media">
-                    Open the Media Library
-                </a>
+                @if (EpisodeId is Guid attachedEpisodeId)
+                {
+                    <a class="alert-link"
+                       href="@($"/episodes/{attachedEpisodeId:D}")">
+                        Return to the episode workspace
+                    </a>
+                }
+                else
+                {
+                    <a class="alert-link" href="/media">
+                        Open the Media Library
+                    </a>
+                }
             </div>
         }
 
         <div class="form-actions">
-            <a class="btn btn-outline-secondary" href="/media">
+            <a class="btn btn-outline-secondary" href="@GetReturnUrl()">
                 Cancel
             </a>
 
@@ -142,7 +152,7 @@
     </section>
 
     <aside class="surface-card guidance-card">
-        <div class="guidance-icon">?</div>
+        <div class="guidance-icon">⇢</div>
 
         <h2>Intake checks</h2>
 
@@ -312,4 +322,9 @@
         CancellationTokenSource? cancellation = Interlocked.Exchange(ref uploadCancellation, null);
         cancellation?.Cancel();
     }
+
+    private string GetReturnUrl() =>
+      EpisodeId is Guid episodeId
+          ? $"/episodes/{episodeId:D}"
+          : "/media";
 }

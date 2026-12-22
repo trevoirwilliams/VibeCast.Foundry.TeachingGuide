@@ -20,7 +20,9 @@ public sealed class HealthEndpointTests
                     {
                         ["Foundry:ProjectEndpoint"] = "https://example.openai.azure.com/",
                         ["Foundry:ChatModelDeployment"] = "test-deployment",
-                        ["Foundry:ImageModelDeployment"] = "test-image-deployment"
+                        ["Foundry:ImageModelDeployment"] = "test-image-deployment",
+                        ["Speech:Endpoint"] = "https://speech.example.invalid/",
+                        ["Speech:ApiKey"] = "local-test-only"
                     });
                 });
             });

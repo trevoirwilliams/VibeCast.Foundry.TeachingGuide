@@ -1,6 +1,7 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.AI.OpenAI;
+using Azure.AI.Speech.Transcription;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -43,6 +44,11 @@ public static class DependencyInjection
 
         services.AddOptions<FoundryOptions>()
             .Bind(configuration.GetSection(FoundryOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<SpeechOptions>()
+            .Bind(configuration.GetSection(SpeechOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -146,7 +152,18 @@ public static class DependencyInjection
                 .GetImageClient(options.ImageModelDeployment)
                 .AsIImageGenerator();
         });
-        #pragma warning restore MEAI001
+#pragma warning restore MEAI001
+
+        services.AddSingleton<TranscriptionClient>(serviceProvider =>
+        {
+            SpeechOptions options = serviceProvider
+                .GetRequiredService<IOptions<SpeechOptions>>()
+                .Value;
+
+            return new TranscriptionClient(
+                new Uri(options.Endpoint, UriKind.Absolute),
+                new ApiKeyCredential(options.ApiKey));
+        });
         services.AddScoped<
             IEpisodeConceptGenerator,
             FoundryEpisodeConceptGenerator>();
@@ -163,6 +180,7 @@ public static class DependencyInjection
 
         services.AddScoped<IArtworkAnalysisService, FoundryArtworkAnalysisService>();
         services.AddScoped<IEpisodeArtworkGenerationService, FoundryEpisodeArtworkGenerationService>();
+        services.AddScoped<IEpisodeTranscriptionService, FoundryEpisodeTranscriptionService>();
 
         return services;
     }

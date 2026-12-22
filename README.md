@@ -1,17 +1,35 @@
-# VibeCast Chapter 7 image workflows
+# Transcribing Audio with Azure Speech
 
-This checkpoint accompanies Chapter 7 of *Generative AI for .NET Developers with Microsoft Foundry*. It includes private media intake, image analysis with editable alternative text, and promotional image generation. Use the accepted episode plan from Chapter 6 as input for generation.
+This is the completed example for Chapter 8 of *Generative AI for .NET Developers with Microsoft Foundry* and the starting point for Chapter 9. It builds on the private media library and artwork features from Chapter 7.
 
-## Run locally
+| Chapter | Start | Finish |
+| --- | --- | --- |
+| 8 · Transcribing audio | [Chapter 7](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-07-image-workflows) | This branch |
+| 9 · Analyzing documents | This branch | [Chapter 9](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-08-speech-document-workflows) |
 
-Install the .NET 10 SDK and use the package versions in Directory.Packages.props. From the repository root:
+## Run the application
 
-```shell
+Use the .NET 10 SDK and run the commands from the directory containing `VibeCast.sln`. Keep your Chapter 7 settings for `Foundry:ProjectEndpoint`, `Foundry:ApiKey`, `Foundry:ChatModelDeployment`, and `Foundry:ImageModelDeployment`. For a fresh setup, see the [Chapter 7 configuration](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-07-image-workflows#run-locally).
+
+For local development, replace the placeholders with the endpoint and a key from the same resource in a region that supports fast transcription. Keep the key out of source control.
+
+```powershell
+dotnet user-secrets set "Speech:Endpoint" "<speech-endpoint>" --project src/VibeCast.Web
+dotnet user-secrets set "Speech:ApiKey" "<speech-key>" --project src/VibeCast.Web
 dotnet restore VibeCast.sln
 dotnet build VibeCast.sln --no-restore
 dotnet run --project src/VibeCast.Web --launch-profile https
 ```
 
-Before launching the web project, set Foundry:ProjectEndpoint, Foundry:ApiKey, Foundry:ChatModelDeployment, and Foundry:ImageModelDeployment through .NET user secrets or environment variables. Use the Azure OpenAI resource endpoint and the names of your actual deployments. The chat deployment must support image input and structured outputs together. The image deployment must support a 1536 x 1024 PNG. This checkpoint includes migrations and applies them at startup. Use a separate development database and blob directory when comparing it with a build-along copy.
+The application applies the included migrations when it starts. If you are comparing this branch with a separate implementation, give each copy its own SQLite database and media directory. The migration for the transcript is already included here.
 
-For a clean build-along, start on [section-06-episode-media-start](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/section-06-episode-media-start). The chapter's image-only reference keeps its configuration focused on chat and image generation. The wider course completion branch also includes speech and document analysis.
+## Check the transcript
+
+1. Sign in and open an episode whose language matches your recording.
+2. Open **Transcript**, choose **Add recording**, and upload a short WAV file you have permission to process.
+3. Return to the episode, select the recording, and play it before choosing **Transcribe recording**. This submits the audio to Azure Speech and can incur charges.
+4. Reopen the episode and compare the saved transcript with the original audio. Check the source filename, locale, and transcription time.
+5. Select another recording without transcribing it. The player should change while the saved transcript still identifies its original recording.
+
+The [transcription service](src/VibeCast.Infrastructure/AI/FoundryEpisodeTranscriptionService.cs) checks the owner, episode attachment, media state, and audio type before sending the recording. The [episode workspace](src/VibeCast.Web/Components/Pages/EpisodeWorkspace.razor) lets the editor review the result alongside the recording.
+

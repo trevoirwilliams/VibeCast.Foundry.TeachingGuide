@@ -409,6 +409,16 @@ namespace VibeCast.Infrastructure.Data.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("TranscribedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranscriptText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TranscriptionLocale")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 

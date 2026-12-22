@@ -100,6 +100,29 @@ public class EfEpisodeService(IDbContextFactory<VibeCastDbContext> dbContextFact
             .OrderByDescending(asset => asset.CreatedAtUtc)
             .ToList();
 
+        List<EpisodeTranscript>? transcripts =
+            await dbContext.MediaAssets
+                .AsNoTracking()
+                .Where(asset =>
+                    asset.OwnerId == ownerId &&
+                    asset.EpisodeId == episodeId &&
+                    asset.TranscribedAtUtc != null &&
+                    asset.TranscriptText != null)
+                .Select(asset =>
+                    new EpisodeTranscript(
+                        asset.Id,
+                        episodeId,
+                        asset.OriginalFileName,
+                        asset.TranscriptText!,
+                        asset.TranscriptionLocale!,
+                        asset.TranscribedAtUtc!.Value))
+                .ToListAsync(cancellationToken);
+
+        var transcript = transcripts
+            .OrderByDescending(q => q.TranscribedAtUtc)
+            .FirstOrDefault();
+
+
         return new EpisodeDetails(
             Id: episode.Id,
             Title: episode.Title,
@@ -113,6 +136,7 @@ public class EfEpisodeService(IDbContextFactory<VibeCastDbContext> dbContextFact
             CreatedAtUtc: episode.CreatedAtUtc,
             UpdatedAtUtc: episode.UpdatedAtUtc,
             AcceptedPlan: acceptedPlan,
+            Transcript: transcript,
             MediaAssets: orderedMediaAssets);
     }
 
