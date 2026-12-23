@@ -13,7 +13,17 @@ dotnet build VibeCast.sln --no-restore
 
 Keep the [Chapter 8 settings](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-08-speech-transcription#run-the-application) for chat, image generation, and Speech. Choose a Foundry resource that supports the [prebuilt document search analyzer](https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/concepts/prebuilt-analyzers#prebuilt-documentsearch). Check the model roles and supported deployments on your resource before analyzing a file.
 
-In Table 9.2, `prebuilt-analyzer-completion-mini` maps to `report-documents` (`gpt-5.2`) and `prebuilt-analyzer-embedding` maps to `report-embeddings` (`text-embedding-3-large`). These are example deployment names. Use the mappings your analyzer supports. The analyzer uses the resource’s [model mappings](https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/concepts/models-deployments). The application uses `Foundry:ChatModelDeployment` separately to assess relevance against the accepted episode plan.
+Table 9.2 shows one configuration for the three settings in Content Understanding.
+
+| Setting | Model alias | Example model |
+| --- | --- | --- |
+| Chat completion | `prebuilt-analyzer-completion` | `gpt-5.2` |
+| Chat completion (mini) | `prebuilt-analyzer-completion-mini` | `gpt-5-mini` |
+| Embedding | `prebuilt-analyzer-embedding` | `text-embedding-3-large` |
+
+Check `models` and `supportedModels` in the analyzer definition. Map each required alias to a compatible deployment on your resource. A deployment can serve both completion roles when the model is supported for both. The [resource defaults](https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/concepts/models-deployments) control which deployments Content Understanding uses. VibeCast uses `Foundry:ChatModelDeployment` separately to assess relevance against the accepted plan.
+
+For a direct comparison with the .NET client, select the `2025-11-01` API in [Content Understanding Studio](https://contentunderstanding.ai.azure.com/) and connect the same Foundry resource. The new Foundry playground uses `2026-06-01-preview`. See [Microsoft’s comparison of the two interfaces](https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/foundry-vs-content-understanding-studio).
 
 For local development, replace both placeholders with the resource endpoint and a key from that same resource. Keep credentials out of the repository.
 
@@ -33,13 +43,21 @@ dotnet run --project src/VibeCast.Web --launch-profile https
 
 Choose two short PDFs or UTF-8 text files you have permission to process. Pick one that answers a question in your plan and another that covers an unrelated topic. Each assessment can incur charges for both document analysis and chat.
 
-1. Sign in and open any episode. If it needs a plan, select **Generate plan** on **AI Planner**, review the result, and select **Save accepted plan**. Reopen the episode and check for **Saved episode plan**.
-2. On **Media**, select **Add media**. Check the episode name, choose a file, select **Validate and upload**, and then select **Return to the episode workspace**. Repeat for the second file.
-3. Select **Assess relevance** for the unrelated file. A negative decision leaves the upload on **Media** and keeps it out of **Supporting sources** on **AI Planner**.
-4. Assess the other file. For a positive decision, open **Supporting sources** and select **Open cited file**. Check each useful point against the original passage or table row. Compare any matched evidence requirements with the wording in your saved plan.
+1. Sign in and open any episode. If it needs a plan, select **Generate plan** on **AI Planner**, review the result, and select **Save accepted plan**. Reopen the episode to reload `episode.AcceptedPlan`, which enables the assessment button. Check for **Saved episode plan** on **AI Planner** and note the episode ID above the title.
+2. On **Media**, select **Add media**. Check that the [upload page](src/VibeCast.Web/Components/Pages/MediaUpload.razor) shows the episode ID. If it says the file will go to the shared media library, return to the episode and start the upload there. Choose a file, select **Validate and upload**, and then select **Return to the episode workspace**. Repeat for the second file.
+3. Select **Assess relevance** for the unrelated file. Read the message on **Media**. A valid negative decision leaves the upload attached and keeps it out of **Supporting sources** on **AI Planner**.
+4. Assess the other file. For a positive decision, scroll to **Supporting sources** on **AI Planner** and select **Open cited file**. Check each useful point against the original passage or table row. Compare any matched evidence requirements with the wording in your saved plan.
 5. Reopen the episode. Use **Reassess relevance** on the same upload to review it again. A positive decision updates the existing entry. A valid negative decision removes the recommendation and retains the upload.
 
-For example, the host in Figure 9.2 is preparing *Responsible AI in Production*. A control reference explains what a developer can log when an AI request fails. A studio checklist helps the crew prepare for the recording, but it cannot answer the host’s question. You can make the same comparison with your own episode and documents.
+## Inspect the two decisions in the debugger
+
+For the example in Figures 9.2 and 9.3, the host of *Responsible AI in Production* wants to know what to log when an AI request fails. The studio checklist covers recording arrangements. The control reference provides guidance on logging. You can use any episode and documents that make a similar comparison.
+
+To follow the request in [AnalyzeAsync](src/VibeCast.Infrastructure/AI/FoundryEpisodeResourceAnalysisService.cs), set these breakpoints before assessing the files.
+
+- At the call to `AssessRelevanceAsync`, compare `analyzedContent` with the Markdown and any `Summary` field in `analysis.Contents[0]`. Look for the passage that answers the host’s question.
+- At `if (!validation.IsValid)`, inspect `assessment.IsRelevant`, `assessment.Rationale`, `assessment.RelevantPoints`, and `assessment.MatchedEvidenceRequirements`. In Figure 9.2, the checklist receives a negative decision with a rationale and two empty arrays. The response passes validation, so `validation.IsValid` is `true` and the condition evaluates to `false`.
+- Continue execution. In Figure 9.3, VibeCast lists the control reference after a positive decision. Open the original upload to verify the model’s suggestions. The link identifies the file, and the editor locates the supporting passage.
 
 ## Follow the implementation
 
@@ -55,4 +73,4 @@ The chapter shows selected excerpts. Use the complete files below for the surrou
 
 VibeCast accepts up to 25 pages per PDF and 50,000 UTF-16 code units per UTF-8 text file for analysis. Each running application instance allows ten attempts per owner per UTC day. A request that fails after the reservation still uses an attempt.
 
-The chat request includes up to 24,000 UTF-16 code units of assembled document context. If an important passage is missing from the assessment, compare the analyzer’s Markdown with `analyzedContent` in `AssessRelevanceAsync`. A passage near the end of a document may fall outside that limit.
+`BuildSemanticContext` keeps the first 24,000 UTF-16 code units of the combined summary, Markdown, and labels. A passage near the end of a document can fall outside that limit. The separate `MaxOutputTokens` setting of `10_500` limits the chat model’s response. An interrupted response leaves the previous recommendation in place.
