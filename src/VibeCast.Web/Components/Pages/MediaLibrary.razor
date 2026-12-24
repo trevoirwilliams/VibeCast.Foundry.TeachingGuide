@@ -1,8 +1,8 @@
 @page "/media"
 @attribute [Authorize]
 @using System.Security.Claims
+@using VibeCast.Application.Common
 @using VibeCast.Domain.Media
-@using VibeCast.Infrastructure.Media
 @inject IMediaAssetService MediaAssetService
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ILogger<MediaLibrary> Logger
@@ -13,17 +13,28 @@
     <div>
         <div class="eyebrow">Content</div>
         <h1>Media library</h1>
-
         <p>
-            Review source files that passed the
-            VibeCast intake boundary.
+            Choose the documents to copy to the private container for indexing.
         </p>
     </div>
 
-    <a class="btn btn-primary"
-       href="/media/upload">
+    <a class="btn btn-primary" href="/media/upload">
         Upload media
     </a>
+</div>
+
+<div class="surface-card filter-bar">
+    <select class="form-select" aria-label="Filter media" @bind="selectedFilter">
+        <option value="@MediaFilter.All">
+            All media
+        </option>
+        <option value="@MediaFilter.General">
+            General media
+        </option>
+        <option value="@MediaFilter.Knowledge">
+            Knowledge sources
+        </option>
+    </select>
 </div>
 
 @if (isLoading)
@@ -31,144 +42,138 @@
     <section class="surface-card">
         <div class="empty-state compact">
             <div class="empty-icon">…</div>
-
             <div>
                 <strong>Loading media</strong>
-                <p>Retrieving your validated assets.</p>
+                <p>Retrieving your uploaded assets.</p>
             </div>
         </div>
     </section>
 }
-else if (!string.IsNullOrWhiteSpace(loadError))
-{
-    <div class="alert alert-danger" role="alert">
-        @loadError
-    </div>
-}
-else if (assets.Count == 0)
-{
-    <div class="empty-state large">
-        <div class="empty-icon">＋</div>
-
-        <div>
-            <h2>No media yet</h2>
-
-            <p>
-                Upload an image, WAV recording, or PDF
-                to begin the multimodal media package.
-            </p>
-
-            <a class="btn btn-primary"
-               href="/media/upload">
-                Upload source media
-            </a>
-        </div>
-    </div>
-}
 else
 {
-    <div class="media-card-grid mt-3">
-        @foreach (MediaAssetSummary asset in assets)
-        {
-            <article class="media-tile">
-                <div class="media-preview @MediaAssetHelpers.GetPreviewClass(asset.ContentType)">
-                    <span>@MediaAssetHelpers.GetTypeCode(asset.ContentType)</span>
-                </div>
+    <ErrorMessage Message="@loadError" />
+    <ErrorMessage Message="@updateError" />
 
-                <div class="media-copy">
-                    <div class="d-flex justify-content-between gap-2">
-                        <strong>
-                            @asset.OriginalFileName
-                        </strong>
+    @if (string.IsNullOrWhiteSpace(loadError) && FilteredAssets.Count == 0)
+    {
+        <div class="empty-state large">
+            <div class="empty-icon">＋</div>
+            <div>
+                <h2>No filtered media found</h2>
+                <p>Try selecting a different filter or upload a new media file.</p>
+                <a class="btn btn-primary" href="/media/upload">Upload media</a>
+            </div>
+        </div>
+    }
+    else if (string.IsNullOrWhiteSpace(loadError))
+    {
+        <div class="media-card-grid mt-3">
+            @foreach (MediaAssetSummary source in FilteredAssets)
+            {
+                <MediaAssetCard Asset="@source" @key="source.Id">
+                    <Actions Context="asset">
+                        <div class="d-flex flex-column gap-2">
 
-                        <span class="status-badge badge-info">
-                            @asset.Status
-                        </span>
-                    </div>
+                            @if (asset.Status == MediaAssetStatus.Validated &&
+                                 MediaAssetHelpers.IsSupportedDocumentType(asset.ContentType))
+                            {
+                                <label class="form-check mb-0">
 
-                    <small>
-                        @asset.ContentType
-                        · @MediaAssetHelpers.FormatSize(asset.SizeBytes)
-                    </small>
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           checked="@asset.IsKnowledgeSource"
+                                           disabled="@IsUpdating(asset.Id)"
+                                           @onchange="args =>
+                                               ToggleKnowledgeSourceAsync(
+                                                   asset,
+                                                   args)" />
 
-                    <p>
-                        Accepted for later multimodal processing.
-                    </p>
+                                    <span class="form-check-label">
+                                        Use as knowledge source
+                                    </span>
 
-                    <div class="media-meta">
-                        <span>
-                            @(asset.EpisodeId is null
-                                ? "Shared media"
-                                : "Episode media")
-                        </span>
+                                </label>
+                            }
 
-                        <span>
-                            @asset.CreatedAtUtc.ToString("MMM d, yyyy")
-                        </span>
-                    </div>
+                            @if (MediaAssetHelpers.IsArtwork(asset.ContentType))
+                            {
+                                <a class="btn btn-sm btn-outline-primary"
+                                   href="@($"/media/{asset.Id:D}/artwork")">
+                                    Analyze artwork
+                                </a>
+                            }
 
-                    @if (MediaAssetHelpers.IsArtwork(asset.ContentType))
-                    {
-                        <div class="mt-3">
-                            <a class="btn btn-sm
-                                btn-outline-primary"
-                               href="@($"/media/{asset.Id:D}/artwork")">
-                                Analyze artwork
+                            <a class="btn btn-sm btn-outline-primary" data-enhance-nav="false"
+                               href="@($"/media/{asset.Id:D}/content")">
+                                Open
                             </a>
-                        </div>
-                    }
-                </div>
-            </article>
-        }
 
-        <a class="media-tile placeholder-tile"
-           href="/media/upload">
-            <div>＋</div>
-            <strong>Add source media</strong>
-            <small>Upload another validated asset.</small>
-        </a>
-    </div>
+                        </div>
+                    </Actions>
+                </MediaAssetCard>
+            }
+        </div>
+    }
 }
 
 @code {
-    private IReadOnlyList<MediaAssetSummary> assets = [];
+    private IReadOnlyList<MediaAssetSummary> sources = [];
+    private readonly HashSet<Guid> updatingAssetIds = [];
+
+    private string? ownerId;
     private bool isLoading;
     private string? loadError;
+    private string? updateError;
+    private MediaFilter selectedFilter = MediaFilter.All;
 
-    protected override async Task OnInitializedAsync()
+    private IReadOnlyList<MediaAssetSummary> FilteredAssets => selectedFilter switch
+    {
+        MediaFilter.General =>
+            sources
+                .Where(asset => !asset.IsKnowledgeSource)
+                .ToList(),
+
+        MediaFilter.Knowledge =>
+            sources
+                .Where(asset => asset.IsKnowledgeSource)
+                .ToList(),
+
+        _ => sources
+    };
+
+    protected override Task OnInitializedAsync() => LoadMediaAsync();
+
+    private async Task LoadMediaAsync()
     {
         isLoading = true;
+        loadError = null;
 
         try
         {
-            AuthenticationState authenticationState =
-                await AuthenticationStateProvider
-                    .GetAuthenticationStateAsync();
+            AuthenticationState authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
 
-            string? ownerId =
-                authenticationState.User
-                    .FindFirst(
-                        ClaimTypes.NameIdentifier)?
-                    .Value;
+            ownerId = authenticationState.User
+                .FindFirst(ClaimTypes.NameIdentifier)?
+                .Value;
 
             if (string.IsNullOrWhiteSpace(ownerId))
             {
                 loadError =
-                    "The authenticated user could not be resolved.";
-
+                    "The authenticated user could not be resolved. Sign in again and retry.";
                 return;
             }
 
-            assets = await MediaAssetService.ListAsync(ownerId);
+            sources = await MediaAssetService.ListAsync(ownerId);
+        }
+        catch (SafeApplicationException exception)
+        {
+            Logger.LogWarning(exception, "The media library query could not be completed.");
+            loadError = exception.Message;
         }
         catch (Exception exception)
         {
-            Logger.LogError(
-                exception,
-                "Failed to load the Media Library.");
-
-            loadError =
-                "VibeCast could not load the Media Library.";
+            Logger.LogError(exception, "Failed to load the media library.");
+            loadError = "VibeCast could not load the media library. Retry in a moment.";
         }
         finally
         {
@@ -176,4 +181,69 @@ else
         }
     }
 
+    private async Task ToggleKnowledgeSourceAsync(MediaAssetSummary asset, ChangeEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+        {
+            return;
+        }
+
+        bool isKnowledgeSource = args.Value is bool value && value;
+
+        if (!updatingAssetIds.Add(asset.Id))
+        {
+            return;
+        }
+        updateError = null;
+
+        try
+        {
+            await MediaAssetService.SetKnowledgeSourceAsync(
+                asset.Id,
+                isKnowledgeSource,
+                ownerId);
+
+            sources = sources.Select(current => current.Id == asset.Id
+                        ? current with
+                        {
+                            IsKnowledgeSource = isKnowledgeSource
+                        }
+                        : current)
+                .ToList();
+        }
+        catch (SafeApplicationException exception)
+        {
+            Logger.LogWarning(
+                exception,
+                "Could not change knowledge-source state for media asset {MediaAssetId}.",
+                asset.Id);
+
+            updateError = exception.Message;
+            await LoadMediaAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(
+                exception,
+                "Failed to change knowledge-source state for media asset {MediaAssetId}.",
+                asset.Id);
+
+            updateError =
+                "VibeCast could not update the selected knowledge source.";
+            await LoadMediaAsync();
+        }
+        finally
+        {
+            updatingAssetIds.Remove(asset.Id);
+        }
     }
+
+    private bool IsUpdating(Guid assetId) => updatingAssetIds.Contains(assetId);
+
+    private enum MediaFilter
+    {
+        All,
+        General,
+        Knowledge
+    }
+}

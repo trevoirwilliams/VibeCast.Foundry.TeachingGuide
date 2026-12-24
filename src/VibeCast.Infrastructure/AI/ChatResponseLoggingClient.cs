@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System;
 using System.ClientModel;
 using System.Collections.Generic;
@@ -84,7 +85,7 @@ public sealed class ChatResponseLoggingClient(
             cancellationToken);
     }
 
-    private async IAsyncEnumerable<ChatResponseUpdate> InspectStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options, CancellationToken cancellationToken)
+    private async IAsyncEnumerable<ChatResponseUpdate> InspectStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         long startedAt = Stopwatch.GetTimestamp();
 

@@ -24,7 +24,8 @@ public sealed class HealthEndpointTests
                         ["Speech:Endpoint"] = "https://speech.example.invalid/",
                         ["Speech:ApiKey"] = "local-test-only",
                         ["ContentUnderstanding:Endpoint"] = "https://documents.example.invalid/",
-                        ["ContentUnderstanding:ApiKey"] = "local-test-only"
+                        ["ContentUnderstanding:ApiKey"] = "local-test-only",
+                        ["KnowledgeStorage:ServiceUri"] = "https://example.blob.core.windows.net/"
                     });
                 });
             });
