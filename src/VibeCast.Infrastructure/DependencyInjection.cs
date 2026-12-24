@@ -5,6 +5,8 @@ using Azure.AI.ContentUnderstanding;
 using Azure.AI.OpenAI;
 using Azure.AI.Speech.Transcription;
 using Azure.Identity;
+using Azure.Search.Documents;
+using Azure.Search.Documents.KnowledgeBases;
 using Azure.Storage.Blobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -15,6 +17,7 @@ using Microsoft.Extensions.Options;
 using VibeCast.Application.Abstractions.Jobs;
 using VibeCast.Application.Abstractions.Storage;
 using VibeCast.Application.Episodes;
+using VibeCast.Application.Knowledge;
 using VibeCast.Application.Media;
 using VibeCast.Application.Validation;
 using VibeCast.Infrastructure.AI;
@@ -52,6 +55,16 @@ public static class DependencyInjection
                         out Uri? uri) &&
                     uri.Scheme == Uri.UriSchemeHttps,
                 "KnowledgeStorage:ServiceUri must be an absolute HTTPS URI.")
+            .Validate(
+                options =>
+                    Uri.TryCreate(
+                        options.SearchEndpoint,
+                        UriKind.Absolute,
+                        out Uri? uri) &&
+                    uri.Scheme == Uri.UriSchemeHttps &&
+                    string.IsNullOrEmpty(uri.UserInfo) &&
+                    string.IsNullOrEmpty(uri.Query),
+                "Use an absolute HTTPS search endpoint without credentials.")
             .ValidateOnStart();
 
         services.AddOptions<BackgroundJobsOptions>()
@@ -90,6 +103,22 @@ public static class DependencyInjection
                 BlobServiceClient blobServiceClient = serviceProvider.GetRequiredService<BlobServiceClient>();
 
                 return blobServiceClient.GetBlobContainerClient(options.ContainerName);
+            });
+
+        services.AddSingleton<KnowledgeBaseRetrievalClient>(
+            serviceProvider =>
+            {
+                var options = serviceProvider
+                    .GetRequiredService<IOptions<KnowledgeStorageOptions>>()
+                    .Value;
+                var clientOptions = new SearchClientOptions(
+                    SearchClientOptions.ServiceVersion.V2026_04_01);
+
+                return new KnowledgeBaseRetrievalClient(
+                    new Uri(options.SearchEndpoint, UriKind.Absolute),
+                    options.KnowledgeBaseName,
+                    new DefaultAzureCredential(),
+                    clientOptions);
             });
 
         services.AddSingleton<IKnowledgeSourceStorage, AzureBlobKnowledgeSourceStorage>();
@@ -247,6 +276,8 @@ public static class DependencyInjection
         services.AddScoped<IArtworkAnalysisService, FoundryArtworkAnalysisService>();
         services.AddScoped<IEpisodeArtworkGenerationService, FoundryEpisodeArtworkGenerationService>();
         services.AddScoped<IEpisodeTranscriptionService, FoundryEpisodeTranscriptionService>();
+        services.AddScoped<IGroundedBlogGenerationService,
+            FoundryGroundedBlogGenerationService>();
 
         return services;
     }

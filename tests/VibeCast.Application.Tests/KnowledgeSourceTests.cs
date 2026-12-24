@@ -12,7 +12,7 @@ using VibeCast.Infrastructure.Media;
 namespace VibeCast.Application.Tests;
 
 [TestClass]
-public sealed class KnowledgeSourceTests
+public sealed partial class KnowledgeSourceTests
 {
     [TestMethod]
     public async Task PromotionAndWithdrawal_LeaveTheOriginalAlone()
@@ -155,6 +155,9 @@ public sealed class KnowledgeSourceTests
             Copy = await reader.ReadToEndAsync(token);
             return new StoredKnowledgeSource(id.ToString("N"), new Uri($"https://storage.invalid/{id:N}.txt"));
         }
+
+        public Uri GetUri(Guid id, string owner, string name) =>
+            new($"https://storage.invalid/{id:N}.txt");
 
         public Task DeleteAsync(Guid id, string owner, string name, CancellationToken token)
         {

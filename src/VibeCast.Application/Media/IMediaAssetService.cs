@@ -39,6 +39,11 @@ public interface IMediaAssetService
         string ownerId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<MediaAssetSummary>> GetKnowledgeSourcesAsync(
+        IReadOnlyCollection<Guid> mediaAssetIds,
+        string ownerId,
+        CancellationToken cancellationToken = default);
+
     Task SetKnowledgeSourceAsync(
         Guid mediaAssetId,
         bool isKnowledgeSource,

@@ -615,4 +615,52 @@ public sealed class EfMediaAssetService(
                 exception);
         }
     }
+
+    public async Task<IReadOnlyList<MediaAssetSummary>> GetKnowledgeSourcesAsync(
+        IReadOnlyCollection<Guid> mediaAssetIds,
+        string ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mediaAssetIds);
+
+        if (string.IsNullOrWhiteSpace(ownerId))
+        {
+            throw new ArgumentException("An authenticated owner is required.", nameof(ownerId));
+        }
+
+        Guid[] requestedIds = mediaAssetIds.Distinct().ToArray();
+
+        if (requestedIds.Length == 0 || requestedIds.Contains(Guid.Empty))
+        {
+            throw new SafeApplicationException("Select one or more valid documents.");
+        }
+
+        await using VibeCastDbContext db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        List<MediaAssetSummary> sources = await db.MediaAssets
+                .AsNoTracking()
+                .Where(asset =>
+                    asset.OwnerId == ownerId &&
+                    asset.IsKnowledgeSource &&
+                    asset.Status == MediaAssetStatus.Validated &&
+                    requestedIds.Contains(asset.Id))
+                .Select(asset =>
+                    new MediaAssetSummary(
+                        asset.Id,
+                        asset.EpisodeId,
+                        asset.OriginalFileName,
+                        asset.ContentType,
+                        asset.SizeBytes,
+                        asset.Status,
+                        asset.IsKnowledgeSource,
+                        asset.CreatedAtUtc))
+                .ToListAsync(cancellationToken);
+
+        if (sources.Count != requestedIds.Length)
+        {
+            throw new SafeApplicationException("One or more selected knowledge sources are unavailable.");
+        }
+
+        return sources;
+    }
 }

@@ -1,10 +1,10 @@
-# Chapter 10 · Preparing and Indexing Knowledge Sources
+# Chapter 11 · Retrieval-Augmented Generation with Foundry IQ
 
-This branch builds on [Chapter 9](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-09-document-understanding). The application keeps the original upload in private storage. A signed-in owner can make a separate copy of an approved document available for indexing. The knowledge source page reads approval from SQLite. Use Search explorer to check what the indexer has processed.
+Start with the [Chapter 10 checkpoint](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-10-knowledge-sources). Keep its development settings and the approved documents in your own database and private storage. Use the same authenticated owner. The application reads the current approval for every selected asset before asking Foundry IQ for evidence.
 
-## Run the local tests
+## Check the local code
 
-Use the .NET 10 SDK selected by `global.json` and the packages pinned in `Directory.Packages.props`. From the directory containing `VibeCast.sln`, run the following commands.
+Use the .NET 10 SDK. Run these commands from the folder containing `VibeCast.sln`.
 
 ```powershell
 dotnet tool restore
@@ -13,26 +13,34 @@ dotnet build VibeCast.sln -c Release --no-restore
 dotnet test VibeCast.sln -c Release --no-build
 ```
 
-[KnowledgeSourceTests](tests/VibeCast.Application.Tests/KnowledgeSourceTests.cs) uses SQLite in memory and a storage double. The tests cover selection, withdrawal, an unrelated owner, an unsupported upload, a failed copy, a database write failure and a failed cleanup. These checks need no Azure subscription.
+[GroundedGenerationTests](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) runs the Azure SDK against an in-memory HTTP handler. It checks the serialized intent, selected URLs, extraction budget, reference fields and handling of unusable evidence. No Azure subscription is needed for these tests.
 
-## Run the application
+## Configure the exercise
 
-Keep the [Chapter 9 settings](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-09-document-understanding#run-the-completed-example) for chat, images, Speech and Content Understanding. Use the Azure CLI to sign in to the subscription you intend to use. Set the Blob service endpoint and private container name on the web project. Replace the example account name with your own. Keep keys and tokens out of source control.
+Use an isolated search service. Verify that the Blob knowledge source has indexed your files and that the semantic configuration prioritizes their text. Look for a filterable, retrievable string field containing the complete Blob URL for each passage. Compare the URL to the blob properties. Do not substitute the key of an individual chunk. The names and URI format below refer to the public Azure cloud.
+
+Sign in to Azure CLI with the setup identity from Chapter 10. Inspect the [setup script](scripts/setup-vibecast-scoped-retrieval.ps1) before running it. Its two PUT requests create or replace the named search-index knowledge source and knowledge base. Use dedicated names. Keep the original Blob knowledge source, managed index, skillset and indexer. Search, embedding, model and storage charges can apply.
 
 ```powershell
 az login
 az account show --query "{name:name,id:id,user:user.name}" --output table
-dotnet user-secrets set "KnowledgeStorage:ServiceUri" "https://youraccount.blob.core.windows.net/" --project src/VibeCast.Web
-dotnet user-secrets set "KnowledgeStorage:ContainerName" "vibecast-knowledge" --project src/VibeCast.Web
-dotnet run --project src/VibeCast.Web --launch-profile https
+$service = Read-Host "Search service name"
+$field = Read-Host "Exact Blob URI field"
+$semantic = Read-Host "Semantic configuration name"
+.\scripts\setup-vibecast-scoped-retrieval.ps1 `
+    -SearchServiceName $service `
+    -SourcePathField $field `
+    -SemanticConfigurationName $semantic
 ```
 
-The application applies the supplied SQLite migration at startup. Give separate working copies separate development databases. The Azure identity used by [DefaultAzureCredential](src/VibeCast.Infrastructure/DependencyInjection.cs) needs blob read, write and delete access to the container. Check which credential was selected if a command works in Azure CLI but the application returns an authorization error.
+The script expects `vibecast-blob-ks`, `vibecast-index-ks` and `vibecast-kb` unless you override their parameters. Check the sample values and destination before confirming. Run the four `dotnet user-secrets set` commands printed at the end. The application identity needs Search Index Data Reader for retrieval and access to the original media and approved copy for the storage features. The setup identity manages the definitions. Keep setup permissions separate from runtime access.
 
-1. Sign in to the local development site. Upload a short, approved TXT file using **Upload media**. Give it a distinctive sentence you can look up.
-2. On **Media library**, use **All media** and select **Use as knowledge source**. Look for the document on **Knowledge sources** and find the copy under `owners/{ownerKey}/sources/{assetId:N}.txt` in the private container.
-3. Clear the checkbox. Verify that the copy disappears and the original still opens. Approve it again before indexing.
-4. Follow the [blob knowledge source instructions](https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-blob) to connect the container to Foundry IQ. Use a dedicated service and nonconfidential examples. Storage, search, enrichment and embedding can incur charges.
-5. Inspect the indexer result, query the generated index for the distinctive sentence and identify the filterable, retrievable string field containing the complete source URI. Save its exact name for Chapter 11. Keep the service only while you need it.
+The sample pins Azure.Search.Documents 12.0.0 and the 2026-04-01 contract for minimal extractive retrieval. VibeCast submits one semantic intent and uses its own chat client for writing. See [Microsoft Learn on retrieval](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve) and [the API versions](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-migrate).
 
-[EfMediaAssetService](src/VibeCast.Infrastructure/Media/EfMediaAssetService.cs) saves withdrawal before requesting deletion. Check storage if cleanup fails and check the index separately for stale passages. The sample does not implement a durable cleanup queue, a distributed transaction or instantaneous revocation of an in-flight request. See [deletion detection](https://learn.microsoft.com/azure/search/search-how-to-index-azure-blob-changed-deleted).
+## Review a draft
+
+Run `dotnet run --project src/VibeCast.Web --launch-profile https`. Sign in, open **Knowledge sources**, select **Use** for the control reference and enter a topic of 10 to 1,000 characters. Ask which information VCLOG17 permits you to record when a request fails. Select **Generate grounded blog**. Compare each cited passage to the original opened through the media endpoint. Repeat with only the studio schedule selected. A weak match may still pass a ranking threshold. The editor decides whether a claim is supported.
+
+If no usable evidence appears, inspect the selected IDs, last indexer run, field name, exact path, semantic configuration and source data returned with references. Keep the filter in place. The page does not publish or persist a draft. Changing the prompt or the selected files clears the preview.
+
+The independent [practice guide](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-07-source-gallery-practice/docs/practice/README.md) covers filtering, reference parsing and validation. Its scaffold differs from this branch. Use a separate checkout for the exercises.
