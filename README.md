@@ -1,46 +1,40 @@
-# Chapter 11 · Retrieval-Augmented Generation with Foundry IQ
+# Chapter 12 · Unit and Integration Testing for Generative AI in .NET
 
-Start with the [Chapter 10 checkpoint](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-10-knowledge-sources). Keep its development settings and the approved documents in your own database and private storage. Use the same authenticated owner. The application reads the current approval for every selected asset before asking Foundry IQ for evidence.
+Start at the [Chapter 11 checkpoint](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation). All automated tests run without an Azure subscription. Restore the packages before working offline.
 
-## Check the local code
+## Run a focused test
 
-Use the .NET 10 SDK. Run these commands from the folder containing `VibeCast.sln`.
+From the directory containing VibeCast.sln, use the .NET 10 SDK and PowerShell.
 
 ```powershell
-dotnet tool restore
+dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~InterruptedDraft"
+dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~PlanningWithToolServiceTests"
+dotnet test tests/VibeCast.IntegrationTests --filter "FullyQualifiedName~EvidenceLink"
+```
+
+- [Planner](tests/VibeCast.Application.Tests/FoundryEpisodePlanningWithToolServiceTests.cs) supplies a 19-minute plan for a 20-minute episode. Change the last segment from five to six minutes on the second call. The real guidance function must run on both attempts. Its policy provider is read once.
+- [Retrieval](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) uses the real Search SDK with a local HTTP handler. Withhold a document, send a foreign reference or return a 503. Check whether chat ran. For the interrupted draft cases the JSON is valid and only the completion reason changes.
+- [Evidence link](tests/VibeCast.IntegrationTests/EvidenceEndpointTests.cs) uses the real ASP.NET Core endpoint, owner query and a temporary SQLite database. The test host substitutes authentication and storage. Its synthetic identity header has no meaning in the normal web application.
+- [Capacity and cancellation](tests/VibeCast.Application.Tests/ChatResilienceClientTests.cs) holds a permit, cancels queued work and disposes an unfinished stream. The singleton limiter is local to the process. The 60-second chat timeout includes the wait for capacity. The page gives the generation operation two minutes and propagates cancellation to retrieval and chat. Cancellation is cooperative.
+
+## Build and run the complete checkpoint
+
+The AppHost uses Aspire 13.6.5. Install the [Aspire CLI and its local bundle](https://aspire.dev/get-started/install-cli/) before building the host. For the pinned version, run `dotnet dnx --yes aspire.cli@13.6.5 -- setup` with the .NET 10 SDK and let the download finish. If MSBuild reports [ASPIRE009](https://aspire.dev/diagnostics/aspire009/), check your CLI installation and the bundle location. The project pins the [patched YamlDotNet dependency](https://github.com/advisories/GHSA-r5w3-c3gf-w53h).
+
+```powershell
 dotnet restore VibeCast.sln
 dotnet build VibeCast.sln -c Release --no-restore
 dotnet test VibeCast.sln -c Release --no-build
 ```
 
-[GroundedGenerationTests](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) runs the Azure SDK against an in-memory HTTP handler. It checks the serialized intent, selected URLs, extraction budget, reference fields and handling of unusable evidence. No Azure subscription is needed for these tests.
+To inspect a trace without calling a real model, run the test whose name starts with `DraftTrace`. It uses an ActivityListener, the chat instrumentation and a local response. Check the parent/child relationships and the synthetic text markers omitted from span attributes and events.
 
-## Configure the exercise
-
-Use an isolated search service. Verify that the Blob knowledge source has indexed your files and that the semantic configuration prioritizes their text. Look for a filterable, retrievable string field containing the complete Blob URL for each passage. Compare the URL to the blob properties. Do not substitute the key of an individual chunk. The names and URI format below refer to the public Azure cloud.
-
-Sign in to Azure CLI with the setup identity from Chapter 10. Inspect the [setup script](scripts/setup-vibecast-scoped-retrieval.ps1) before running it. Its two PUT requests create or replace the named search-index knowledge source and knowledge base. Use dedicated names. Keep the original Blob knowledge source, managed index, skillset and indexer. Search, embedding, model and storage charges can apply.
+For an optional live demonstration, keep the [Chapter 11 configuration](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation#configure-the-exercise). Running retrieval and generation can incur Azure charges. Use synthetic files, a development login and a trusted local dashboard. Leave sensitive content capture off. Keep the dashboard sign-in URL private.
 
 ```powershell
-az login
-az account show --query "{name:name,id:id,user:user.name}" --output table
-$service = Read-Host "Search service name"
-$field = Read-Host "Exact Blob URI field"
-$semantic = Read-Host "Semantic configuration name"
-.\scripts\setup-vibecast-scoped-retrieval.ps1 `
-    -SearchServiceName $service `
-    -SourcePathField $field `
-    -SemanticConfigurationName $semantic
+dotnet run --project VibeCast.AppHost --launch-profile https
 ```
 
-The script expects `vibecast-blob-ks`, `vibecast-index-ks` and `vibecast-kb` unless you override their parameters. Check the sample values and destination before confirming. Run the four `dotnet user-secrets set` commands printed at the end. The application identity needs Search Index Data Reader for retrieval and access to the original media and approved copy for the storage features. The setup identity manages the definitions. Keep setup permissions separate from runtime access.
+Open the web resource, sign in and generate a draft on **Knowledge sources**. Find `blog.generate` and its `blog.retrieve` child. Inspect the chat span and compare its interval with the parent. Nested times overlap. A successful HTTP response does not establish whether the article is supported.
 
-The sample pins Azure.Search.Documents 12.0.0 and the 2026-04-01 contract for minimal extractive retrieval. VibeCast submits one semantic intent and uses its own chat client for writing. See [Microsoft Learn on retrieval](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve) and [the API versions](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-migrate).
-
-## Review a draft
-
-Run `dotnet run --project src/VibeCast.Web --launch-profile https`. Sign in, open **Knowledge sources**, select **Use** for the control reference and enter a topic of 10 to 1,000 characters. Ask which information VCLOG17 permits you to record when a request fails. Select **Generate grounded blog**. Compare each cited passage to the original opened through the media endpoint. Repeat with only the studio schedule selected. A weak match may still pass a ranking threshold. The editor decides whether a claim is supported.
-
-If no usable evidence appears, inspect the selected IDs, last indexer run, field name, exact path, semantic configuration and source data returned with references. Keep the filter in place. The page does not publish or persist a draft. Changing the prompt or the selected files clears the preview.
-
-The independent [practice guide](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-07-source-gallery-practice/docs/practice/README.md) covers filtering, reference parsing and validation. Its scaffold differs from this branch. Use a separate checkout for the exercises.
+For more practice, use separate checkouts of the [model behavior](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-08-ai-behavior-tests-practice/docs/practice/README.md) and [chat resilience](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-08-ai-engineering-practice/docs/practice/README.md) exercises. Both contain deliberately incomplete code.

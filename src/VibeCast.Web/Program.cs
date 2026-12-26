@@ -2,9 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using OpenTelemetry.Metrics;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
+using VibeCast.Infrastructure.AI;
 using VibeCast.Application.Media;
 using VibeCast.Infrastructure;
 using VibeCast.Infrastructure.Data;
@@ -55,36 +53,9 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 
 builder.Services.AddVibeCastInfrastructure(builder.Configuration);
-builder.Services.AddHealthChecks();
-
-var otlpEndpoint = builder.Configuration["OpenTelemetry:OtlpEndpoint"];
-builder.Services.AddOpenTelemetry()
-    .ConfigureResource(resource => resource.AddService(
-        serviceName: VibeCastTelemetry.ServiceName,
-        serviceVersion: typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0"))
-    .WithTracing(tracing =>
-    {
-        tracing
-            .AddSource(VibeCastTelemetry.ActivitySourceName)
-            .AddAspNetCoreInstrumentation()
-            .AddHttpClientInstrumentation();
-
-        if (Uri.TryCreate(otlpEndpoint, UriKind.Absolute, out var endpoint))
-        {
-            tracing.AddOtlpExporter(options => options.Endpoint = endpoint);
-        }
-    })
-    .WithMetrics(metrics =>
-    {
-        metrics
-            .AddAspNetCoreInstrumentation()
-            .AddHttpClientInstrumentation();
-
-        if (Uri.TryCreate(otlpEndpoint, UriKind.Absolute, out var endpoint))
-        {
-            metrics.AddOtlpExporter(options => options.Endpoint = endpoint);
-        }
-    });
+builder.AddServiceDefaults(
+    VibeCastTelemetry.ActivitySourceName,
+    VibeCastAiTelemetry.SourceName);
 
 var app = builder.Build();
 
@@ -94,14 +65,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(
-    builder.Configuration.GetConnectionString("VibeCast")?.Replace("Data Source=", string.Empty, StringComparison.OrdinalIgnoreCase)
-        ?? ".vibecast/vibecast.db"))!);
-
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<VibeCastDbContext>>();
     await using var db = await factory.CreateDbContextAsync();
+    string file = db.Database.GetDbConnection().DataSource;
+    if (!string.IsNullOrWhiteSpace(file) && file != ":memory:")
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+    }
     await db.Database.MigrateAsync();
 
     if (app.Environment.IsDevelopment())
@@ -116,7 +88,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapHealthChecks("/health");
+app.MapDefaultEndpoints();
 app.MapRazorPages();
 app.MapGet("/media/{mediaAssetId:guid}/content",
     async (

@@ -1,5 +1,6 @@
 @page "/knowledge"
 @attribute [Authorize]
+@implements IDisposable
 @using System.Security.Claims
 @using VibeCast.Application.Common
 @using VibeCast.Application.Knowledge
@@ -122,6 +123,12 @@ else if (loadError is null && sources.Count == 0)
 
     <div class="mt-3">
         <button class="btn btn-primary" disabled="@(!CanGenerate)" @onclick="GenerateBlogAsync">@(isGenerating ? "Generating blog..." : "Generate grounded blog")</button>
+        @if (isGenerating)
+        {
+            <button class="btn btn-secondary" @onclick="CancelDraft">
+                Cancel
+            </button>
+        }
     </div>
 
     <ErrorMessage Message="@generationError" />
@@ -199,6 +206,7 @@ else if (loadError is null && sources.Count == 0)
 
     private readonly HashSet<Guid> selectedSourceIds = [];
 
+    private CancellationTokenSource? currentRequest;
     private bool isGenerating;
     private string? generationError;
     private GroundedBlogDraft? generatedBlog;
@@ -239,7 +247,7 @@ else if (loadError is null && sources.Count == 0)
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Failed to load knowledge sources.");
+            Logger.LogError("Loading sources failed ({ErrorType}).", exception.GetType().Name);
 
             loadError = "VibeCast could not load knowledge sources.";
         }
@@ -271,6 +279,10 @@ else if (loadError is null && sources.Count == 0)
         generationError = null;
     }
 
+    private void CancelDraft() => currentRequest?.Cancel();
+
+    public void Dispose() => CancelDraft();
+
     private async Task GenerateBlogAsync()
     {
         if (!CanGenerate || string.IsNullOrWhiteSpace(ownerId))
@@ -278,6 +290,9 @@ else if (loadError is null && sources.Count == 0)
             return;
         }
 
+        using var requestBudget =
+            new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        currentRequest = requestBudget;
         isGenerating = true;
         ClearDraft();
 
@@ -286,21 +301,29 @@ else if (loadError is null && sources.Count == 0)
             GenerateGroundedBlogRequest request = new(
                 blogPrompt.Trim(), selectedSourceIds.ToArray());
 
-            generatedBlog = await BlogGenerationService
-                .GenerateAsync(request, ownerId);
+            var result = await BlogGenerationService.GenerateAsync(
+                request, ownerId, requestBudget.Token);
+            requestBudget.Token.ThrowIfCancellationRequested();
+            generatedBlog = result;
+        }
+        catch (OperationCanceledException)
+        {
+            generationError = "Generation was cancelled or timed out.";
         }
         catch (SafeApplicationException exception)
         {
-            Logger.LogWarning(exception, "Grounded blog generation could not be completed.");
+            Logger.LogWarning("The generated draft could not be accepted.");
             generationError = exception.Message;
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Grounded blog generation failed.");
+            Logger.LogError("Draft generation failed ({ErrorType}).",
+                exception.GetType().Name);
             generationError = "VibeCast could not generate a grounded blog.";
         }
         finally
         {
+            currentRequest = null;
             isGenerating = false;
         }
     }
