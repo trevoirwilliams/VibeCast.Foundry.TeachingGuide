@@ -12,7 +12,8 @@
   <ItemGroup>
     <!-- Minimum patched version for the transitive Aspire dependency. -->
     <PackageReference Include="YamlDotNet" />
-    <ProjectReference Include="..\src\VibeCast.Web\VibeCast.Web.csproj" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="Aspire.Hosting.Azure.Storage" />
   </ItemGroup>
 
 </Project>

@@ -1,40 +1,81 @@
-# Chapter 12 · Unit and Integration Testing for Generative AI in .NET
+# Chapter 13 · Containerizing .NET Applications with Aspire
 
-Start at the [Chapter 11 checkpoint](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation). All automated tests run without an Azure subscription. Restore the packages before working offline.
+This branch starts at [Chapter 12](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-12-reliable-ai). The local exercise runs the web image, PostgreSQL and Azurite. It requires no Azure account. Do not expose this development setup to other users. It contains sample data and a known development login.
 
-## Run a focused test
+## Start with a clean shell
 
-From the directory containing VibeCast.sln, use the .NET 10 SDK and PowerShell.
-
-```powershell
-dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~InterruptedDraft"
-dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~PlanningWithToolServiceTests"
-dotnet test tests/VibeCast.IntegrationTests --filter "FullyQualifiedName~EvidenceLink"
-```
-
-- [Planner](tests/VibeCast.Application.Tests/FoundryEpisodePlanningWithToolServiceTests.cs) supplies a 19-minute plan for a 20-minute episode. Change the last segment from five to six minutes on the second call. The real guidance function must run on both attempts. Its policy provider is read once.
-- [Retrieval](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) uses the real Search SDK with a local HTTP handler. Withhold a document, send a foreign reference or return a 503. Check whether chat ran. For the interrupted draft cases the JSON is valid and only the completion reason changes.
-- [Evidence link](tests/VibeCast.IntegrationTests/EvidenceEndpointTests.cs) uses the real ASP.NET Core endpoint, owner query and a temporary SQLite database. The test host substitutes authentication and storage. Its synthetic identity header has no meaning in the normal web application.
-- [Capacity and cancellation](tests/VibeCast.Application.Tests/ChatResilienceClientTests.cs) holds a permit, cancels queued work and disposes an unfinished stream. The singleton limiter is local to the process. The 60-second chat timeout includes the wait for capacity. The page gives the generation operation two minutes and propagates cancellation to retrieval and chat. Cancellation is cooperative.
-
-## Build and run the complete checkpoint
-
-The AppHost uses Aspire 13.6.5. Install the [Aspire CLI and its local bundle](https://aspire.dev/get-started/install-cli/) before building the host. For the pinned version, run `dotnet dnx --yes aspire.cli@13.6.5 -- setup` with the .NET 10 SDK and let the download finish. If MSBuild reports [ASPIRE009](https://aspire.dev/diagnostics/aspire009/), check your CLI installation and the bundle location. The project pins the [patched YamlDotNet dependency](https://github.com/advisories/GHSA-r5w3-c3gf-w53h).
+Use the .NET 10 SDK, PowerShell, a Linux container runtime and the [Aspire CLI](https://aspire.dev/get-started/install-cli/). From the solution directory, install the matching Aspire bundle if you haven't already. Use `dotnet dnx --yes aspire.cli@13.6.5 -- setup` and wait for completion. For [ASPIRE009](https://aspire.dev/diagnostics/aspire009/), check that MSBuild can find that bundle. Leave ports 8080 and 10000 through 10002 free.
 
 ```powershell
+docker version
+dotnet tool restore
 dotnet restore VibeCast.sln
 dotnet build VibeCast.sln -c Release --no-restore
 dotnet test VibeCast.sln -c Release --no-build
-```
-
-To inspect a trace without calling a real model, run the test whose name starts with `DraftTrace`. It uses an ActivityListener, the chat instrumentation and a local response. Check the parent/child relationships and the synthetic text markers omitted from span attributes and events.
-
-For an optional live demonstration, keep the [Chapter 11 configuration](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation#configure-the-exercise). Running retrieval and generation can incur Azure charges. Use synthetic files, a development login and a trusted local dashboard. Leave sensitive content capture off. Keep the dashboard sign-in URL private.
-
-```powershell
+$env:UseAzure = 'false'
 dotnet run --project VibeCast.AppHost --launch-profile https
 ```
 
-Open the web resource, sign in and generate a draft on **Knowledge sources**. Find `blog.generate` and its `blog.retrieve` child. Inspect the chat span and compare its interval with the parent. Nested times overlap. A successful HTTP response does not establish whether the article is supported.
+Use the HTTPS profile with a trusted ASP.NET Core development certificate. The AppHost starts the web container on http://localhost:8080. Use synthetic content only. Keep dashboard login links and credentials private.
 
-For more practice, use separate checkouts of the [model behavior](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-08-ai-behavior-tests-practice/docs/practice/README.md) and [chat resilience](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-08-ai-engineering-practice/docs/practice/README.md) exercises. Both contain deliberately incomplete code.
+If you have no development certificate, the following alternative is for an isolated development computer with **no live credentials**. Use a separate shell. The variables apply only to that process and its children. The first flag lets the .NET SDK run the AppHost directly. The second allows the local HTTP dashboard. Close that shell when you finish. Do not use these settings in a shared environment.
+
+```powershell
+$env:ASPIRE_SUPPRESS_CLI_RUN_HOOK = 'true'
+$env:ASPIRE_ALLOW_UNSECURED_TRANSPORT = 'true'
+$env:UseAzure = 'false'
+dotnet run --project VibeCast.AppHost --launch-profile http
+```
+
+## Check a replacement
+
+1. Wait for the web resource to become healthy. Visit http://localhost:8080/health and then http://localhost:8080. Register a test user with a unique email and a disposable password. On `/episodes/create` fill in a title, audience and objective. Save the episode and copy the workspace address.
+2. On `/media/upload` upload a small text file. Leave **Use as knowledge source** clear. Open the file from the gallery and copy its link. The original bytes should download as an attachment.
+3. Try that link in a private window. Expect a sign-in challenge. Sign in as another test user and try the link again. Expect 404. Try uploading plain text renamed to end in .pdf. The rejected file should leave neither a validated media record nor a stored PDF.
+4. In [Storage Explorer](https://learn.microsoft.com/azure/storage/common/storage-explorer-emulators) check the local HTTP emulator ports 10000 (blob), 10001 (queue) and 10002 (table). Look for `owners/<owner-key>/media/<id>.txt` in `vibecast-media` and `keys.xml` in `vibecast-data-protection`. Do not print the keys.
+5. Note the web container ID with `docker ps`. Stop the AppHost with Ctrl+C. Start the same profile from the same directory. Retain the two volumes and the AppHost secrets. Verify that the web container ID changed. In the original browser session, open the saved URLs again. An unexpired authentication ticket should still work. Compare the document contents.
+
+The local checks do not exercise Search or the model. Do not select generation, transcription, analysis or knowledge upload commands in this mode. Requests use reserved .invalid endpoints. The background worker uses an in-process queue. Replacing a container can interrupt work.
+
+## Inspect the schema
+
+The [PostgreSQL migration](src/VibeCast.Infrastructure/Data/PostgresMigrations) is already included. Start with an empty database. Development applies the migration at startup. The [archived SQLite files](docs/sqlite-migrations) describe the old provider. They do not transfer data. The [old Compose example](docs/previous-compose.yml) is historical.
+
+To check the model without opening a database, use the following commands in a temporary shell. The design-time factory reads the variable by its literal name.
+
+```powershell
+$env:ConnectionStrings__vibecast = 'Host=localhost;Database=vibecast;Username=postgres'
+$infra = 'src/VibeCast.Infrastructure'
+$web = 'src/VibeCast.Web'
+dotnet ef migrations has-pending-model-changes --project $infra --startup-project $web
+dotnet ef migrations script 0 InitialPostgreSql --project $infra --startup-project $web
+Remove-Item Env:ConnectionStrings__vibecast
+```
+
+## Optional online exercise
+
+Use a trusted HTTPS dashboard and a dedicated development subscription. Calls to Azure can incur charges. The database, media and keys still use the local stores. Put the following keys in **Manage User Secrets** on **VibeCast.AppHost**. Use the endpoint and deployment names from previous chapters. Secrets are stored unencrypted on your development machine and may be visible to anyone who can inspect the container. Keep them out of Dockerfiles, build arguments, logs and source control.
+
+| AppHost configuration key | Web container variable |
+| --- | --- |
+| `Parameters:foundry-project-endpoint` | `Foundry__ProjectEndpoint` |
+| `Parameters:foundry-chat-model-deployment` | `Foundry__ChatModelDeployment` |
+| `Parameters:foundry-image-model-deployment` | `Foundry__ImageModelDeployment` |
+| `Parameters:foundry-api-key` | `Foundry__ApiKey` |
+| `Parameters:speech-endpoint` | `Speech__Endpoint` |
+| `Parameters:speech-api-key` | `Speech__ApiKey` |
+| `Parameters:content-understanding-endpoint` | `ContentUnderstanding__Endpoint` |
+| `Parameters:content-understanding-api-key` | `ContentUnderstanding__ApiKey` |
+| `Parameters:knowledge-storage-service-uri` | `KnowledgeStorage__ServiceUri` |
+| `Parameters:knowledge-container-name` | `KnowledgeStorage__ContainerName` |
+| `Parameters:knowledge-search-endpoint` | `KnowledgeStorage__SearchEndpoint` |
+| `Parameters:knowledge-base-name` | `KnowledgeStorage__KnowledgeBaseName` |
+| `Parameters:knowledge-source-name` | `KnowledgeStorage__KnowledgeSourceName` |
+| `Parameters:knowledge-source-path-field` | `KnowledgeStorage__SourcePathField` |
+| `Parameters:azure-tenant-id` | `AZURE_TENANT_ID` |
+| `Parameters:azure-client-id` | `AZURE_CLIENT_ID` |
+| `Parameters:azure-client-secret` | `AZURE_CLIENT_SECRET` |
+
+The knowledge container, source, base and source path field must agree with the values verified in Chapter 11. Use a dedicated [development service principal](https://learn.microsoft.com/dotnet/azure/sdk/authentication/local-development-service-principal) for the last three entries. For document approval grant Storage Blob Data Contributor on the existing knowledge container. For retrieval grant Search Index Data Reader at the narrowest scope allowing the knowledge base request. Running `az login` on the host doesn't sign the container in.
+
+In a new shell set `$env:UseAzure = 'true'` and start the HTTPS profile. Generate an episode concept using sample data. Compare the result to the objective. Stop the AppHost, remove the switch with `Remove-Item Env:UseAzure` and revoke temporary development credentials and grants when done. The next chapter uses a managed identity.

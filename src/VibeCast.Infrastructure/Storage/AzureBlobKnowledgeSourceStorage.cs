@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -63,7 +61,7 @@ public sealed class AzureBlobKnowledgeSourceStorage(
             Metadata = new Dictionary<string, string>
             {
                 ["mediaAssetId"] = mediaAssetId.ToString("D"),
-                ["ownerKey"] = BuildOwnerKey(ownerId)
+                ["ownerKey"] = OwnerPath.BuildOwnerKey(ownerId)
             }
         };
 
@@ -110,15 +108,14 @@ public sealed class AzureBlobKnowledgeSourceStorage(
 
         try
         {
-            await blobClient.DeleteIfExistsAsync(
+            var deletion = await blobClient.DeleteIfExistsAsync(
                 DeleteSnapshotsOption.IncludeSnapshots,
                 conditions: null,
                 cancellationToken: cancellationToken);
 
             logger.LogInformation(
-                "Removed knowledge-source copy {StorageKey} for media asset {MediaAssetId}.",
-                storageKey,
-                mediaAssetId);
+                "Knowledge copy for {MediaAssetId}. Deleted {Deleted}.",
+                mediaAssetId, deletion.Value);
         }
         catch (RequestFailedException exception)
         {
@@ -157,15 +154,6 @@ public sealed class AzureBlobKnowledgeSourceStorage(
             throw new SafeApplicationException("Only PDF and TXT files can be promoted to the knowledge store.");
         }
 
-        return $"owners/{BuildOwnerKey(ownerId)}/sources/{mediaAssetId:N}{extension}";
-    }
-
-    private static string BuildOwnerKey(string ownerId)
-    {
-        byte[] ownerBytes = Encoding.UTF8.GetBytes(ownerId);
-
-        byte[] hash = SHA256.HashData(ownerBytes);
-
-        return Convert.ToHexString(hash).ToLowerInvariant();
+        return $"owners/{OwnerPath.BuildOwnerKey(ownerId)}/sources/{mediaAssetId:N}{extension}";
     }
 }

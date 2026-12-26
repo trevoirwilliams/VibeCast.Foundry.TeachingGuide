@@ -59,7 +59,7 @@ public sealed class LocalBlobStorageTests
         try
         {
             await Assert.ThrowsExactlyAsync<IOException>(
-                () => storage.SaveAsync(content, "artwork.png", "image/png"));
+                () => storage.SaveAsync(content, "owner", "artwork.png", "image/png"));
 
             Assert.AreEqual(0, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length);
         }

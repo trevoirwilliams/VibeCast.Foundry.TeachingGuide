@@ -26,6 +26,8 @@ internal sealed class VibeCastFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:vibecast",
+            "Host=localhost;Database=vibecast;Username=test");
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -37,7 +39,6 @@ internal sealed class VibeCastFactory : WebApplicationFactory<Program>
                 ["Speech:ApiKey"] = "local-test-only",
                 ["ContentUnderstanding:Endpoint"] = "https://documents.invalid/",
                 ["ContentUnderstanding:ApiKey"] = "local-test-only",
-                ["BlobStorage:RootPath"] = "test-only",
                 ["KnowledgeStorage:KnowledgeBaseName"] = "test-kb",
                 ["KnowledgeStorage:KnowledgeSourceName"] = "test-source",
                 ["KnowledgeStorage:ServiceUri"] = "https://storage.invalid/",
@@ -79,6 +80,7 @@ internal sealed class VibeCastFactory : WebApplicationFactory<Program>
         var factory = Services
             .GetRequiredService<IDbContextFactory<VibeCastDbContext>>();
         await using var db = await factory.CreateDbContextAsync();
+        await db.Database.EnsureCreatedAsync();
         var asset = MediaAsset.Create(null, "owner", "control.txt",
             "private/control.txt", "text/plain", 7);
         asset.MarkValidated();
@@ -127,7 +129,7 @@ internal sealed class RecordingStorage : IBlobStorage
             new MemoryStream("VCLOG17"u8.ToArray()));
     }
 
-    public Task<StoredBlob> SaveAsync(Stream content, string name,
+    public Task<StoredBlob> SaveAsync(Stream content, string ownerId, string name,
         string type, CancellationToken token) =>
         throw new NotSupportedException();
 

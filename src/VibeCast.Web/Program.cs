@@ -9,6 +9,7 @@ using VibeCast.Infrastructure.Data;
 using VibeCast.Web;
 using VibeCast.Web.Components;
 using VibeCast.Web.Telemetry;
+using VibeCast.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -57,6 +58,18 @@ builder.AddServiceDefaults(
     VibeCastTelemetry.ActivitySourceName,
     VibeCastAiTelemetry.SourceName);
 
+if (builder.Environment.IsDevelopment())
+{
+    builder.AddKeyedAzureBlobContainerClient("media");
+    builder.AddKeyedAzureBlobContainerClient("data-protection");
+    builder.AddVibeCastDataProtection();
+}
+else if (!builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException(
+        "This local checkpoint requires Development.");
+}
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -65,24 +78,23 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-await using (var scope = app.Services.CreateAsyncScope())
+if (app.Environment.IsDevelopment())
 {
-    var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<VibeCastDbContext>>();
-    await using var db = await factory.CreateDbContextAsync();
-    string file = db.Database.GetDbConnection().DataSource;
-    if (!string.IsNullOrWhiteSpace(file) && file != ":memory:")
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-    }
-    await db.Database.MigrateAsync();
+    await app.EnsureDevelopmentContainersAsync();
 
-    if (app.Environment.IsDevelopment())
-    {
-        await SeedData.InitializeAsync(scope.ServiceProvider);
-    }
+    await using var scope = app.Services.CreateAsyncScope();
+    var factory = scope.ServiceProvider
+        .GetRequiredService<IDbContextFactory<VibeCastDbContext>>();
+    await using var db = await factory.CreateDbContextAsync();
+    await db.Database.MigrateAsync();
+    await SeedData.InitializeAsync(scope.ServiceProvider);
 }
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment() ||
+    !string.IsNullOrEmpty(app.Configuration["HTTPS_PORTS"]))
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
