@@ -24,4 +24,9 @@
   </div>
   <button type="submit" class="btn btn-primary w-100">Sign in</button>
 </form>
-<p class="mt-3 mb-0">Need an account? <a href="/Account/Register">Register</a>.</p>
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject Microsoft.Extensions.Hosting.IHostEnvironment HostEnvironment
+@if (VibeCast.Web.Security.RegistrationAccess.IsOpen(Configuration, HostEnvironment))
+{
+  <p class="mt-3 mb-0">Need an account? <a href="/Account/Register">Register</a>.</p>
+}

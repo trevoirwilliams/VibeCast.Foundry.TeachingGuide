@@ -5,7 +5,7 @@ using Azure;
 using Azure.AI.ContentUnderstanding;
 using Azure.AI.OpenAI;
 using Azure.AI.Speech.Transcription;
-using Azure.Identity;
+using VibeCast.Infrastructure.Authentication;
 using Azure.Search.Documents;
 using Azure.Search.Documents.KnowledgeBases;
 using Azure.Storage.Blobs;
@@ -33,7 +33,9 @@ namespace VibeCast.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddVibeCastInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddVibeCastInfrastructure(
+        this IServiceCollection services, IConfiguration configuration,
+        AzureAccess access)
     {
         var connectionString = configuration
             .GetConnectionString("vibecast");
@@ -43,30 +45,23 @@ public static class DependencyInjection
                 "Configure ConnectionStrings:vibecast.");
         }
 
-        services.AddDbContextFactory<VibeCastDbContext>(options =>
-            options.UseNpgsql(connectionString));
+        if (access.Hosted)
+        {
+            services.AddHostedDatabase(
+                connectionString, access.Credential);
+        }
+        else
+        {
+            services.AddDbContextFactory<VibeCastDbContext>(options =>
+                options.UseNpgsql(connectionString));
+        }
 
         services.AddOptions<KnowledgeStorageOptions>()
             .Bind(configuration.GetSection(KnowledgeStorageOptions.SectionName))
             .ValidateDataAnnotations()
-            .Validate(
-                options =>
-                    Uri.TryCreate(
-                        options.ServiceUri,
-                        UriKind.Absolute,
-                        out Uri? uri) &&
-                    uri.Scheme == Uri.UriSchemeHttps,
-                "KnowledgeStorage:ServiceUri must be an absolute HTTPS URI.")
-            .Validate(
-                options =>
-                    Uri.TryCreate(
-                        options.SearchEndpoint,
-                        UriKind.Absolute,
-                        out Uri? uri) &&
-                    uri.Scheme == Uri.UriSchemeHttps &&
-                    string.IsNullOrEmpty(uri.UserInfo) &&
-                    string.IsNullOrEmpty(uri.Query),
-                "Use an absolute HTTPS search endpoint without credentials.")
+            .Validate(x => AzureAccess.IsResourceEndpoint(x.ServiceUri)
+                    && AzureAccess.IsResourceEndpoint(x.SearchEndpoint),
+                "Check the knowledge storage and search endpoints.")
             .ValidateOnStart();
 
         services.AddOptions<BackgroundJobsOptions>()
@@ -77,13 +72,20 @@ public static class DependencyInjection
         services.AddOptions<FoundryOptions>()
             .Bind(configuration.GetSection(FoundryOptions.SectionName))
             .ValidateDataAnnotations()
-            .Validate(x => !string.IsNullOrWhiteSpace(x.ApiKey),
-                "Configure Foundry:ApiKey for development.")
+            .Validate(x => access.HasExpectedKey(x.ApiKey),
+                "Check the Foundry credentials for this environment.")
+            .Validate(x => AzureAccess.IsResourceEndpoint(
+                    x.ProjectEndpoint),
+                "Use the Azure OpenAI resource endpoint.")
             .ValidateOnStart();
 
         services.AddOptions<SpeechOptions>()
             .Bind(configuration.GetSection(SpeechOptions.SectionName))
             .ValidateDataAnnotations()
+            .Validate(x => access.HasExpectedKey(x.ApiKey),
+                "Check the Speech credentials.")
+            .Validate(x => AzureAccess.IsResourceEndpoint(x.Endpoint),
+                "Supply the Speech resource endpoint.")
             .ValidateOnStart();
 
         services.AddSingleton<IBlobStorage>(sp =>
@@ -101,7 +103,7 @@ public static class DependencyInjection
                 new Uri(
                     options.ServiceUri,
                     UriKind.Absolute),
-                new DefaultAzureCredential());
+                access.Credential);
         });
 
         services.AddSingleton<BlobContainerClient>(serviceProvider =>
@@ -126,7 +128,7 @@ public static class DependencyInjection
                 return new KnowledgeBaseRetrievalClient(
                     new Uri(options.SearchEndpoint, UriKind.Absolute),
                     options.KnowledgeBaseName,
-                    new DefaultAzureCredential(),
+                    access.Credential,
                     clientOptions);
             });
 
@@ -168,12 +170,13 @@ public static class DependencyInjection
                     loggerFactory: loggerFactory)
             };
 
-            return new AzureOpenAIClient(
-                new Uri(
-                    options.ProjectEndpoint,
-                    UriKind.Absolute),
-                new ApiKeyCredential(options.ApiKey ?? string.Empty),
-                clientOptions);
+            var endpoint = new Uri(options.ProjectEndpoint);
+            return access.Hosted
+                ? new AzureOpenAIClient(
+                    endpoint, access.Credential, clientOptions)
+                : new AzureOpenAIClient(
+                    endpoint, new ApiKeyCredential(options.ApiKey!),
+                    clientOptions);
         });
 
         services.AddSingleton<RateLimiter>(sp =>
@@ -257,15 +260,21 @@ public static class DependencyInjection
                 .GetRequiredService<IOptions<SpeechOptions>>()
                 .Value;
 
-            return new TranscriptionClient(
-                new Uri(options.Endpoint, UriKind.Absolute),
-                new ApiKeyCredential(options.ApiKey));
+            var endpoint = new Uri(options.Endpoint);
+            return access.Hosted
+                ? new TranscriptionClient(endpoint, access.Credential)
+                : new TranscriptionClient(
+                    endpoint, new ApiKeyCredential(options.ApiKey!));
         });
 
         services.AddOptions<ContentUnderstandingOptions>()
             .Bind(configuration.GetSection(
                 ContentUnderstandingOptions.SectionName))
             .ValidateDataAnnotations()
+            .Validate(x => access.HasExpectedKey(x.ApiKey),
+                "Check the ContentUnderstanding credentials.")
+            .Validate(x => AzureAccess.IsResourceEndpoint(x.Endpoint),
+                "Supply the ContentUnderstanding resource endpoint.")
             .ValidateOnStart();
 
         services.AddSingleton<ContentUnderstandingClient>(sp =>
@@ -274,9 +283,12 @@ public static class DependencyInjection
                 .GetRequiredService<IOptions<ContentUnderstandingOptions>>()
                 .Value;
 
-            return new ContentUnderstandingClient(
-                new Uri(options.Endpoint, UriKind.Absolute),
-                new AzureKeyCredential(options.ApiKey));
+            var endpoint = new Uri(options.Endpoint);
+            return access.Hosted
+                ? new ContentUnderstandingClient(
+                    endpoint, access.Credential)
+                : new ContentUnderstandingClient(
+                    endpoint, new AzureKeyCredential(options.ApiKey!));
         });
 
         services.AddSingleton<DocumentAnalysisQuota>();

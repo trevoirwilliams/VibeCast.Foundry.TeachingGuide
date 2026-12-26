@@ -1,3 +1,5 @@
+using Azure.Core;
+using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +15,8 @@ namespace Microsoft.Extensions.Hosting;
 public static class Extensions
 {
     public static TBuilder AddServiceDefaults<TBuilder>(
-        this TBuilder builder, string appSource, string aiSource)
+        this TBuilder builder, string appSource, string aiSource,
+        TokenCredential? monitorCredential = null)
         where TBuilder : IHostApplicationBuilder
     {
         builder.Services.AddHealthChecks()
@@ -48,7 +51,19 @@ public static class Extensions
                 .AddHttpClientInstrumentation());
 
         var endpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-        if (!string.IsNullOrWhiteSpace(endpoint))
+        if (monitorCredential is not null)
+        {
+            string? insights = builder.Configuration[
+                "APPLICATIONINSIGHTS_CONNECTION_STRING"];
+            ArgumentException.ThrowIfNullOrWhiteSpace(insights);
+            telemetry.UseAzureMonitorExporter(options =>
+            {
+                options.ConnectionString = insights;
+                options.Credential = monitorCredential;
+                options.DisableOfflineStorage = true;
+            });
+        }
+        else if (!string.IsNullOrWhiteSpace(endpoint))
         {
             telemetry.UseOtlpExporter();
         }

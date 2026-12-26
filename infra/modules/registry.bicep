@@ -1,0 +1,26 @@
+param name string
+param location string
+param tags object
+
+resource registry 'Microsoft.ContainerRegistry/registries@2025-11-01' = {
+  name: name
+  location: location
+  tags: tags
+  sku: {
+    name: 'Basic'
+  }
+  properties: {
+    adminUserEnabled: false
+    roleAssignmentMode: 'LegacyRegistryPermissions'
+    policies: {
+      azureADAuthenticationAsArmPolicy: {
+        status: 'enabled'
+      }
+    }
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+output id string = registry.id
+output name string = registry.name
+output loginServer string = registry.properties.loginServer

@@ -9,6 +9,7 @@
     </PackageReference>
     <PackageReference Include="Aspire.Azure.Storage.Blobs" />
     <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" />
+    <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Keys" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\VibeCast.ServiceDefaults\VibeCast.ServiceDefaults.csproj" />

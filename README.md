@@ -1,81 +1,39 @@
-# Chapter 13 · Containerizing .NET Applications with Aspire
+# Chapter 14 · Deploying .NET Applications to Azure Container Apps
 
-This branch starts at [Chapter 12](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-12-reliable-ai). The local exercise runs the web image, PostgreSQL and Azurite. It requires no Azure account. Do not expose this development setup to other users. It contains sample data and a known development login.
+Start with [Chapter 13](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-13-local-containers). This checkpoint keeps the local Aspire exercise and adds an explicit hosted path. You can complete all the checks below without creating Azure resources. The separate [release guide](docs/deploy-container-apps.md) covers a paid Azure rehearsal, permissions, smoke checks, rollback and cleanup.
 
-## Start with a clean shell
+## Verify the checkout locally
 
-Use the .NET 10 SDK, PowerShell, a Linux container runtime and the [Aspire CLI](https://aspire.dev/get-started/install-cli/). From the solution directory, install the matching Aspire bundle if you haven't already. Use `dotnet dnx --yes aspire.cli@13.6.5 -- setup` and wait for completion. For [ASPIRE009](https://aspire.dev/diagnostics/aspire009/), check that MSBuild can find that bundle. Leave ports 8080 and 10000 through 10002 free.
+Use PowerShell 7.2 or later, Git, the .NET 10 SDK, Docker with Linux containers, the [Aspire CLI](https://aspire.dev/get-started/install-cli/) and a [standalone Bicep CLI](https://learn.microsoft.com/azure/azure-resource-manager/bicep/install). Download packages and container images before working offline. The AppHost uses Aspire 13.6.5. If needed, install its matching bundle with `dotnet dnx --yes aspire.cli@13.6.5 -- setup`.
+
+From the folder that contains the solution, run these checks.
 
 ```powershell
-docker version
 dotnet tool restore
 dotnet restore VibeCast.sln
 dotnet build VibeCast.sln -c Release --no-restore
 dotnet test VibeCast.sln -c Release --no-build
+./scripts/check-templates.ps1
+./scripts/verify-local-database.ps1
+./scripts/build-image.ps1
+```
+
+If Bicep is installed by the Azure CLI on Windows, use `./scripts/check-templates.ps1 -Bicep "$HOME/.azure/bin/bicep.exe"`. The scripts use PowerShell 7. The image build requires a clean Git checkout. It archives the committed source to an ignored directory under `artifacts`. No push is performed.
+
+- [Hosted configuration tests](tests/VibeCast.IntegrationTests/HostedConfigurationTests.cs) reject a developer key, the wrong endpoint shape, a misplaced key ring, a versioned wrapping-key URL and password-based database access. They construct provider clients without calling the services.
+- [Readiness tests](tests/VibeCast.IntegrationTests/ReadinessTests.cs) send HTTP probes through a test server. The process can be alive while a missing policy table, an expired policy or the absence of a default prevents a successful readiness response.
+- [Database rehearsal](scripts/verify-local-database.ps1) runs a generated migration script twice against a disposable PostgreSQL instance with no published port. A fixture stands in for the two Entra catalog functions. The check rejects a conflicting object ID, preserves an administrator edit, permits account creation and denies schema, policy, role and migration-history changes. It leaves the SQL file in `artifacts/schema.sql` for review.
+- [Template check](scripts/check-templates.ps1) compiles the linked parameter file with synthetic values. It checks identity attachment, probes, ingress, registration state, the image reference and the monitor setting. Neither the fixture nor the compiler verifies Azure authorization, network reachability or service availability.
+
+## Continue the local exercise
+
+```powershell
 $env:UseAzure = 'false'
 dotnet run --project VibeCast.AppHost --launch-profile https
 ```
 
-Use the HTTPS profile with a trusted ASP.NET Core development certificate. The AppHost starts the web container on http://localhost:8080. Use synthetic content only. Keep dashboard login links and credentials private.
+This uses the Chapter 13 database, Azurite volumes and development credentials. Follow the [local instructions](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-13-local-containers#check-a-replacement) for the upload and restart checks. Use synthetic data and keep the dashboard private. No local database or files move to Azure.
 
-If you have no development certificate, the following alternative is for an isolated development computer with **no live credentials**. Use a separate shell. The variables apply only to that process and its children. The first flag lets the .NET SDK run the AppHost directly. The second allows the local HTTP dashboard. Close that shell when you finish. Do not use these settings in a shared environment.
+## Inspect the release path
 
-```powershell
-$env:ASPIRE_SUPPRESS_CLI_RUN_HOOK = 'true'
-$env:ASPIRE_ALLOW_UNSECURED_TRANSPORT = 'true'
-$env:UseAzure = 'false'
-dotnet run --project VibeCast.AppHost --launch-profile http
-```
-
-## Check a replacement
-
-1. Wait for the web resource to become healthy. Visit http://localhost:8080/health and then http://localhost:8080. Register a test user with a unique email and a disposable password. On `/episodes/create` fill in a title, audience and objective. Save the episode and copy the workspace address.
-2. On `/media/upload` upload a small text file. Leave **Use as knowledge source** clear. Open the file from the gallery and copy its link. The original bytes should download as an attachment.
-3. Try that link in a private window. Expect a sign-in challenge. Sign in as another test user and try the link again. Expect 404. Try uploading plain text renamed to end in .pdf. The rejected file should leave neither a validated media record nor a stored PDF.
-4. In [Storage Explorer](https://learn.microsoft.com/azure/storage/common/storage-explorer-emulators) check the local HTTP emulator ports 10000 (blob), 10001 (queue) and 10002 (table). Look for `owners/<owner-key>/media/<id>.txt` in `vibecast-media` and `keys.xml` in `vibecast-data-protection`. Do not print the keys.
-5. Note the web container ID with `docker ps`. Stop the AppHost with Ctrl+C. Start the same profile from the same directory. Retain the two volumes and the AppHost secrets. Verify that the web container ID changed. In the original browser session, open the saved URLs again. An unexpired authentication ticket should still work. Compare the document contents.
-
-The local checks do not exercise Search or the model. Do not select generation, transcription, analysis or knowledge upload commands in this mode. Requests use reserved .invalid endpoints. The background worker uses an in-process queue. Replacing a container can interrupt work.
-
-## Inspect the schema
-
-The [PostgreSQL migration](src/VibeCast.Infrastructure/Data/PostgresMigrations) is already included. Start with an empty database. Development applies the migration at startup. The [archived SQLite files](docs/sqlite-migrations) describe the old provider. They do not transfer data. The [old Compose example](docs/previous-compose.yml) is historical.
-
-To check the model without opening a database, use the following commands in a temporary shell. The design-time factory reads the variable by its literal name.
-
-```powershell
-$env:ConnectionStrings__vibecast = 'Host=localhost;Database=vibecast;Username=postgres'
-$infra = 'src/VibeCast.Infrastructure'
-$web = 'src/VibeCast.Web'
-dotnet ef migrations has-pending-model-changes --project $infra --startup-project $web
-dotnet ef migrations script 0 InitialPostgreSql --project $infra --startup-project $web
-Remove-Item Env:ConnectionStrings__vibecast
-```
-
-## Optional online exercise
-
-Use a trusted HTTPS dashboard and a dedicated development subscription. Calls to Azure can incur charges. The database, media and keys still use the local stores. Put the following keys in **Manage User Secrets** on **VibeCast.AppHost**. Use the endpoint and deployment names from previous chapters. Secrets are stored unencrypted on your development machine and may be visible to anyone who can inspect the container. Keep them out of Dockerfiles, build arguments, logs and source control.
-
-| AppHost configuration key | Web container variable |
-| --- | --- |
-| `Parameters:foundry-project-endpoint` | `Foundry__ProjectEndpoint` |
-| `Parameters:foundry-chat-model-deployment` | `Foundry__ChatModelDeployment` |
-| `Parameters:foundry-image-model-deployment` | `Foundry__ImageModelDeployment` |
-| `Parameters:foundry-api-key` | `Foundry__ApiKey` |
-| `Parameters:speech-endpoint` | `Speech__Endpoint` |
-| `Parameters:speech-api-key` | `Speech__ApiKey` |
-| `Parameters:content-understanding-endpoint` | `ContentUnderstanding__Endpoint` |
-| `Parameters:content-understanding-api-key` | `ContentUnderstanding__ApiKey` |
-| `Parameters:knowledge-storage-service-uri` | `KnowledgeStorage__ServiceUri` |
-| `Parameters:knowledge-container-name` | `KnowledgeStorage__ContainerName` |
-| `Parameters:knowledge-search-endpoint` | `KnowledgeStorage__SearchEndpoint` |
-| `Parameters:knowledge-base-name` | `KnowledgeStorage__KnowledgeBaseName` |
-| `Parameters:knowledge-source-name` | `KnowledgeStorage__KnowledgeSourceName` |
-| `Parameters:knowledge-source-path-field` | `KnowledgeStorage__SourcePathField` |
-| `Parameters:azure-tenant-id` | `AZURE_TENANT_ID` |
-| `Parameters:azure-client-id` | `AZURE_CLIENT_ID` |
-| `Parameters:azure-client-secret` | `AZURE_CLIENT_SECRET` |
-
-The knowledge container, source, base and source path field must agree with the values verified in Chapter 11. Use a dedicated [development service principal](https://learn.microsoft.com/dotnet/azure/sdk/authentication/local-development-service-principal) for the last three entries. For document approval grant Storage Blob Data Contributor on the existing knowledge container. For retrieval grant Search Index Data Reader at the narrowest scope allowing the knowledge base request. Running `az login` on the host doesn't sign the container in.
-
-In a new shell set `$env:UseAzure = 'true'` and start the HTTPS profile. Generate an episode concept using sample data. Compare the result to the objective. Stop the AppHost, remove the switch with `Remove-Item Env:UseAzure` and revoke temporary development credentials and grants when done. The next chapter uses a managed identity.
+The web application uses [AzureAccess](src/VibeCast.Infrastructure/Authentication/AzureAccess.cs) to select a managed identity for Production. The [Container App](infra/container-app.bicep) uses the same identity for registry access. Run the [release steps](docs/deploy-container-apps.md) only in a separate Azure lab. The hosting group includes a NAT gateway, public IP address, a running replica, PostgreSQL and monitoring. They can cost money while idle.
