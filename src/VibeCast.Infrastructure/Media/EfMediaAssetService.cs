@@ -62,7 +62,8 @@ public sealed class EfMediaAssetService(
         MediaAsset asset;
         try
         {
-            blob = await blobStorage.SaveAsync(content, displayName, contentType, cancellationToken);
+            blob = await blobStorage.SaveAsync(
+                content, ownerId, displayName, contentType, cancellationToken);
 
             if (blob.SizeBytes <= 0 ||
                 blob.SizeBytes > MediaUploadValidator.MaximumSizeBytes)

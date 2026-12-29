@@ -10,6 +10,7 @@ public sealed class LocalBlobStorage(IOptions<BlobStorageOptions> options) : IBl
 
     public async Task<StoredBlob> SaveAsync(
         Stream content,
+        string ownerId,
         string originalFileName,
         string contentType,
         CancellationToken cancellationToken = default)
@@ -18,7 +19,8 @@ public sealed class LocalBlobStorage(IOptions<BlobStorageOptions> options) : IBl
         Directory.CreateDirectory(_rootPath);
 
         var extension = Path.GetExtension(Path.GetFileName(originalFileName));
-        var key = $"{DateTime.UtcNow:yyyy/MM/dd}/{Guid.NewGuid():N}{extension}";
+        var owner = OwnerPath.BuildOwnerKey(ownerId);
+        var key = $"owners/{owner}/media/{Guid.NewGuid():N}{extension}";
         var fullPath = ResolvePath(key);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 

@@ -138,7 +138,7 @@ public sealed partial class KnowledgeSourceTests
             return Task.FromResult<Stream>(new MemoryStream("approved text"u8.ToArray()));
         }
 
-        public Task<StoredBlob> SaveAsync(Stream content, string name,
+        public Task<StoredBlob> SaveAsync(Stream content, string ownerId, string name,
             string type, CancellationToken token) => throw new NotSupportedException();
 
         public Task DeleteAsync(string storageKey, CancellationToken token)

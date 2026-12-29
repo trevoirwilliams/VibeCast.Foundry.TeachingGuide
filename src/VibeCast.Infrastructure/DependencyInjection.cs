@@ -35,15 +35,16 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddVibeCastInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("VibeCast")
-            ?? "Data Source=.vibecast/vibecast.db";
+        var connectionString = configuration
+            .GetConnectionString("vibecast");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Configure ConnectionStrings:vibecast.");
+        }
 
-        services.AddDbContextFactory<VibeCastDbContext>(options => options.UseSqlite(connectionString));
-
-        services.AddOptions<BlobStorageOptions>()
-            .Bind(configuration.GetSection(BlobStorageOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
+        services.AddDbContextFactory<VibeCastDbContext>(options =>
+            options.UseNpgsql(connectionString));
 
         services.AddOptions<KnowledgeStorageOptions>()
             .Bind(configuration.GetSection(KnowledgeStorageOptions.SectionName))
@@ -76,6 +77,8 @@ public static class DependencyInjection
         services.AddOptions<FoundryOptions>()
             .Bind(configuration.GetSection(FoundryOptions.SectionName))
             .ValidateDataAnnotations()
+            .Validate(x => !string.IsNullOrWhiteSpace(x.ApiKey),
+                "Configure Foundry:ApiKey for development.")
             .ValidateOnStart();
 
         services.AddOptions<SpeechOptions>()
@@ -83,7 +86,12 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddSingleton<IBlobStorage, LocalBlobStorage>();
+        services.AddSingleton<IBlobStorage>(sp =>
+            new AzureBlobStorage(
+                sp.GetRequiredKeyedService<BlobContainerClient>(
+                    "media"),
+                sp.GetRequiredService<ILogger<AzureBlobStorage>>()));
+
         services.AddSingleton<BlobServiceClient>(serviceProvider =>
         {
             KnowledgeStorageOptions options = serviceProvider.GetRequiredService<IOptions<KnowledgeStorageOptions>>()
