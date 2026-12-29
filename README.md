@@ -1,46 +1,34 @@
-# Chapter 11 · Retrieval-Augmented Generation with Foundry IQ
+# Chapter 12 · Unit and Integration Testing for Generative AI in .NET
 
-Start with the [Chapter 10 checkpoint](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-10-knowledge-sources). Keep its development settings and the approved documents in your own database and private storage. Use the same authenticated owner. The application reads the current approval for every selected asset before asking Foundry IQ for evidence.
-
-## Check the local code
-
-Use the .NET 10 SDK. Run these commands from the folder containing `VibeCast.sln`.
+Start with [Chapter 11](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation). Use the .NET 10 SDK and run these commands from the directory containing `VibeCast.sln`. Restore requires the packages. The tests run without an Azure subscription, documents or a chat deployment.
 
 ```powershell
-dotnet tool restore
 dotnet restore VibeCast.sln
 dotnet build VibeCast.sln -c Release --no-restore
 dotnet test VibeCast.sln -c Release --no-build
 ```
 
-[GroundedGenerationTests](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) runs the Azure SDK against an in-memory HTTP handler. It checks the serialized intent, selected URLs, extraction budget, reference fields and handling of unusable evidence. No Azure subscription is needed for these tests.
+## Follow a decision through a test
 
-## Configure the exercise
+- [Episode planning](tests/VibeCast.Application.Tests/FoundryEpisodePlanningWithToolServiceTests.cs) gives the planner 19 minutes of material for a 20-minute episode. The guidance function must run again on the repair attempt. Check how many times the policy provider was read.
+- [Retrieval](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) sends the real SDK request to a local handler. Inspect the selected URI and the evidence identifier. The interrupted draft cases change the finish reason while keeping the JSON readable.
+- [Cancellation](tests/VibeCast.Application.Tests/CancelledDraftTests.cs) starts with a valid selection and an already cancelled caller. Compare both call counters with a successful request.
+- [Evidence access](tests/VibeCast.IntegrationTests/EvidenceEndpointTests.cs) checks the same link anonymously, as another user and as the owner. Only the last request may read the file. The test identity header is confined to the test host.
 
-Use an isolated search service. Verify that the Blob knowledge source has indexed your files and that the semantic configuration prioritizes their text. Look for a filterable, retrievable string field containing the complete Blob URL for each passage. Compare the URL to the blob properties. Do not substitute the key of an individual chunk. The names and URI format below refer to the public Azure cloud.
-
-Sign in to Azure CLI with the setup identity from Chapter 10. Inspect the [setup script](scripts/setup-vibecast-scoped-retrieval.ps1) before running it. Its two PUT requests create or replace the named search-index knowledge source and knowledge base. Use dedicated names. Keep the original Blob knowledge source, managed index, skillset and indexer. Search, embedding, model and storage charges can apply.
+The audio buffer passage test in the text is a variation you can add yourself. Its name is `AudioBuffer_MapsPassageToSelectedAsset`.
 
 ```powershell
-az login
-az account show --query "{name:name,id:id,user:user.name}" --output table
-$service = Read-Host "Search service name"
-$field = Read-Host "Exact Blob URI field"
-$semantic = Read-Host "Semantic configuration name"
-.\scripts\setup-vibecast-scoped-retrieval.ps1 `
-    -SearchServiceName $service `
-    -SourcePathField $field `
-    -SemanticConfigurationName $semantic
+dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~InterruptedDraft"
+dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~CancelledDraft"
+dotnet test tests/VibeCast.IntegrationTests --filter "FullyQualifiedName~EvidenceLink"
 ```
 
-The script expects `vibecast-blob-ks`, `vibecast-index-ks` and `vibecast-kb` unless you override their parameters. Check the sample values and destination before confirming. Run the four `dotnet user-secrets set` commands printed at the end. The application identity needs Search Index Data Reader for retrieval and access to the original media and approved copy for the storage features. The setup identity manages the definitions. Keep setup permissions separate from runtime access.
+## Book checkpoints
 
-The sample pins Azure.Search.Documents 12.0.0 and the 2026-04-01 contract for minimal extractive retrieval. VibeCast submits one semantic intent and uses its own chat client for writing. See [Microsoft Learn on retrieval](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve) and [the API versions](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-migrate).
+Each chapter builds on the one above it. Use the branch name when you check out the source.
 
-## Review a draft
-
-Run `dotnet run --project src/VibeCast.Web --launch-profile https`. Sign in, open **Knowledge sources**, select **Use** for the control reference and enter a topic of 10 to 1,000 characters. Ask which information VCLOG17 permits you to record when a request fails. Select **Generate grounded blog**. Compare each cited passage to the original opened through the media endpoint. Repeat with only the studio schedule selected. A weak match may still pass a ranking threshold. The editor decides whether a claim is supported.
-
-If no usable evidence appears, inspect the selected IDs, last indexer run, field name, exact path, semantic configuration and source data returned with references. Keep the filter in place. The page does not publish or persist a draft. Changing the prompt or the selected files clears the preview.
-
-The independent [practice guide](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/blob/section-07-source-gallery-practice/docs/practice/README.md) covers filtering, reference parsing and validation. Its scaffold differs from this branch. Use a separate checkout for the exercises.
+11. [Retrieval-Augmented Generation with Foundry IQ](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation)
+12. [Unit and Integration Testing for Generative AI in .NET](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-12-ai-testing)
+13. [Monitoring and Tuning Generative AI Applications in .NET](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-13-monitoring-tuning)
+14. [Containerizing .NET Applications with Aspire](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-14-local-containers)
+15. [Deploying .NET Applications to Azure Container Apps](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-15-azure-container-apps)

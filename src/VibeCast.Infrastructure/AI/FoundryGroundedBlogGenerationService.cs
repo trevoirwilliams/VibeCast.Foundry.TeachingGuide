@@ -134,7 +134,15 @@ public sealed class FoundryGroundedBlogGenerationService(
                 useJsonSchemaResponseFormat: true,
                 cancellationToken: cancellationToken);
 
-        GroundedBlogDraft blog = response.Result;
+        ChatResponseCompletionGuard.EnsureUsableCompletion(
+            response.FinishReason, "Grounded blog generation");
+
+        if (!response.TryGetResult(out var blog) || blog is null)
+        {
+            throw new SafeApplicationException(
+                "The response did not contain a usable draft.");
+        }
+
         var availableIds = evidence
             .Select(item => item.ReferenceId)
             .ToHashSet(StringComparer.Ordinal);

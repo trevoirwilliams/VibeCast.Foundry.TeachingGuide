@@ -94,14 +94,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(
-    builder.Configuration.GetConnectionString("VibeCast")?.Replace("Data Source=", string.Empty, StringComparison.OrdinalIgnoreCase)
-        ?? ".vibecast/vibecast.db"))!);
-
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<VibeCastDbContext>>();
     await using var db = await factory.CreateDbContextAsync();
+    string file = db.Database.GetDbConnection().DataSource;
+    if (!string.IsNullOrWhiteSpace(file) && file != ":memory:")
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+    }
     await db.Database.MigrateAsync();
 
     if (app.Environment.IsDevelopment())
