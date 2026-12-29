@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -236,8 +237,62 @@ public sealed partial class KnowledgeSourceTests
         StringAssert.Contains(chat.UserMessage, Topic);
     }
 
+    [TestMethod]
+    public async Task DraftTrace_CorrelatesSearchAndChatWithoutTheText()
+    {
+        await using var fixture = await Fixture.OpenAsync();
+        var id = fixture.Document.Id;
+        await fixture.Service.SetKnowledgeSourceAsync(id, true, "owner");
+        using var search = new SearchHandler(id);
+        var chat = new DraftClient();
+
+        var spans = new System.Collections.Concurrent.ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source =>
+                source.Name == VibeCastAiTelemetry.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) =>
+                ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        using var pipeline = new ChatClientBuilder(chat)
+            .UseOpenTelemetry(
+                loggerFactory: NullLoggerFactory.Instance,
+                sourceName: VibeCastAiTelemetry.SourceName,
+                configure: client => client.EnableSensitiveData = false)
+            .Build();
+
+        using var parent = new Activity("test.request").Start();
+        var service = Writer(fixture, search, pipeline);
+        await service.GenerateAsync(new(Topic, [id]), "owner");
+
+        var trace = spans.Where(s => s.TraceId == parent.TraceId).ToArray();
+        var draft = trace.Single(s => s.OperationName == "blog.generate");
+        var retrieval = trace.Single(s => s.OperationName == "blog.retrieve");
+        Assert.AreEqual(parent.SpanId, draft.ParentSpanId);
+        Assert.AreEqual(draft.SpanId, retrieval.ParentSpanId);
+        Assert.AreEqual(1, retrieval.GetTagItem("blog.passages"));
+        Assert.IsTrue(trace.Any(s => s.ParentSpanId == draft.SpanId &&
+            s != retrieval && s.Kind == ActivityKind.Client));
+
+        foreach (var span in trace)
+        {
+            var tags = span.TagObjects.Concat(span.Events.SelectMany(e => e.Tags));
+            foreach (var entry in tags)
+            {
+                string text = JsonSerializer.Serialize(entry.Value);
+                Assert.IsFalse(text.Contains("VCLOG17", StringComparison.Ordinal));
+                Assert.IsFalse(text.Contains("record the request identifier",
+                    StringComparison.Ordinal));
+                Assert.IsFalse(text.Contains("Request logging", StringComparison.Ordinal));
+            }
+        }
+    }
+
     private static FoundryGroundedBlogGenerationService Writer(
-        Fixture fixture, SearchHandler handler, DraftClient chat)
+        Fixture fixture, SearchHandler handler, IChatClient chat)
     {
         var options = new SearchClientOptions(SearchClientOptions.ServiceVersion.V2026_04_01)
         {

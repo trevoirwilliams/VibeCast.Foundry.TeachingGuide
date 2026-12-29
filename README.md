@@ -1,6 +1,8 @@
-# Chapter 12 · Unit and Integration Testing for Generative AI in .NET
+# Chapter 13 · Monitoring and Tuning Generative AI Applications in .NET
 
-Start with [Chapter 11](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-11-grounded-generation). Use the .NET 10 SDK and run these commands from the directory containing `VibeCast.sln`. Restore requires the packages. The tests run without an Azure subscription, documents or a chat deployment.
+Start with the [tested application](https://github.com/trevoirwilliams/VibeCast.Foundry.TeachingGuide/tree/book-chapter-12-ai-testing). Use .NET 10 and the Aspire 13.6.5 bundle. If needed, run `dotnet dnx --yes aspire.cli@13.6.5 -- setup` first. Restore packages before working offline.
+
+## Check behaviour locally
 
 ```powershell
 dotnet restore VibeCast.sln
@@ -8,20 +10,27 @@ dotnet build VibeCast.sln -c Release --no-restore
 dotnet test VibeCast.sln -c Release --no-build
 ```
 
-## Follow a decision through a test
+The [chat client](src/VibeCast.Infrastructure/AI/ChatResilienceClient.cs) starts a linked timer before requesting a permit. The page budget includes retrieval. [Cancellation tests](tests/VibeCast.Application.Tests/ChatResilienceClientTests.cs) cover a waiting call, an active call and stream disposal. In the [trace test](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) the retrieval and chat operations have a common parent.
 
-- [Episode planning](tests/VibeCast.Application.Tests/FoundryEpisodePlanningWithToolServiceTests.cs) gives the planner 19 minutes of material for a 20-minute episode. The guidance function must run again on the repair attempt. Check how many times the policy provider was read.
-- [Retrieval](tests/VibeCast.Application.Tests/GroundedGenerationTests.cs) sends the real SDK request to a local handler. Inspect the selected URI and the evidence identifier. The interrupted draft cases change the finish reason while keeping the JSON readable.
-- [Cancellation](tests/VibeCast.Application.Tests/CancelledDraftTests.cs) starts with a valid selection and an already cancelled caller. Compare both call counters with a successful request.
-- [Evidence access](tests/VibeCast.IntegrationTests/EvidenceEndpointTests.cs) checks the same link anonymously, as another user and as the owner. Only the last request may read the file. The test identity header is confined to the test host.
-
-The audio buffer passage test in the text is a variation you can add yourself. Its name is `AudioBuffer_MapsPassageToSelectedAsset`.
+## Measure a burst without a model
 
 ```powershell
-dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~InterruptedDraft"
-dotnet test tests/VibeCast.Application.Tests --filter "FullyQualifiedName~CancelledDraft"
-dotnet test tests/VibeCast.IntegrationTests --filter "FullyQualifiedName~EvidenceLink"
+dotnet run --project tools/ChatTiming -c Release
 ```
+
+[ChatTiming](tools/ChatTiming/Program.cs) calls the real limiter and client with a local provider that waits 200 ms. It ignores web configuration. Each burst has six requests. The first round warms up the process. Five measured rounds alternate the order of the three configurations. Compare two and four permits with four queue slots. Then look at the zero-queue case and check the number of completed calls before comparing times.
+
+`queuedAtSample` is a snapshot after issuing the calls. `lastMs` measures the elapsed time from the start of a burst to its last successful response. `maxEntryMs` is the longest wait from calling the wrapper to entering the provider, including local overhead. Rejected requests never reach the provider. Timing varies by computer. The program neither contacts a model nor estimates billed tokens.
+
+## Follow an article request
+
+To inspect the dashboard, use the development settings and private source material described in Chapter 11. A real article request calls paid services. Keep the sign-in URL private.
+
+```powershell
+dotnet run --project VibeCast.AppHost --launch-profile https
+```
+
+Open **vibecast-web**, generate an article from an approved document and find `blog.generate` in **Traces**. Inspect `blog.retrieve`, `blog.passages` and the chat operation. Check the article against its source before treating a shorter duration as an improvement.
 
 ## Book checkpoints
 

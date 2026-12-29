@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Azure;
@@ -44,6 +45,32 @@ public sealed class FoundryGroundedBlogGenerationService(
         GenerateGroundedBlogRequest request,
         string ownerId,
         CancellationToken cancellationToken = default)
+    {
+        using var operation = VibeCastAiTelemetry.Source
+            .StartActivity("blog.generate");
+        try
+        {
+            return await GenerateCoreAsync(
+                request, ownerId, cancellationToken);
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            operation?.SetTag("blog.cancelled", true);
+            throw;
+        }
+        catch (Exception error)
+        {
+            operation?.SetStatus(ActivityStatusCode.Error);
+            operation?.SetTag("error.type", error.GetType().Name);
+            throw;
+        }
+    }
+
+    private async Task<GroundedBlogDraft> GenerateCoreAsync(
+        GenerateGroundedBlogRequest request,
+        string ownerId,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
@@ -93,11 +120,17 @@ public sealed class FoundryGroundedBlogGenerationService(
                 RerankerThreshold = 2.5f
             });
 
-        var result = await knowledgeBaseClient.RetrieveAsync(
-            retrievalRequest, cancellationToken);
+        Passage[] evidence;
+        using (var retrieval = VibeCastAiTelemetry.Source
+            .StartActivity("blog.retrieve"))
+        {
+            var result = await knowledgeBaseClient.RetrieveAsync(
+                retrievalRequest, cancellationToken);
 
-        var evidence = ReadEvidenceReferences(
-            result.Value, _options.SourcePathField, approved);
+            evidence = ReadEvidenceReferences(
+                result.Value, _options.SourcePathField, approved);
+            retrieval?.SetTag("blog.passages", evidence.Length);
+        }
 
         if (evidence.Length == 0)
         {

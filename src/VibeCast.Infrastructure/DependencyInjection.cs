@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using System.Threading.RateLimiting;
 using Azure;
 using Azure.AI.ContentUnderstanding;
 using Azure.AI.OpenAI;
@@ -167,6 +168,18 @@ public static class DependencyInjection
                 clientOptions);
         });
 
+        services.AddSingleton<RateLimiter>(sp =>
+        {
+            var limits = sp.GetRequiredService<IOptions<FoundryOptions>>()
+                .Value;
+            return new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+            {
+                PermitLimit = limits.MaxConcurrentChatRequests,
+                QueueLimit = limits.ChatQueueLimit,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            });
+        });
+
         services.AddSingleton<IChatClient>(serviceProvider =>
         {
             FoundryOptions options = serviceProvider
@@ -188,23 +201,29 @@ public static class DependencyInjection
                .GetChatClient(options.ChatModelDeployment)
                .AsIChatClient();
 
-            IChatClient monitoredProviderClient = new ChatResponseLoggingClient(
+            var bounded = new ChatResilienceClient(
                 providerClient,
-                logger);
+                TimeSpan.FromSeconds(options.ChatTimeoutSeconds),
+                serviceProvider.GetRequiredService<RateLimiter>());
 
-            return new ChatClientBuilder(monitoredProviderClient)
-            .UseFunctionInvocation(
-                loggerFactory,
-                functionClient =>
+            var monitored = new ChatResponseLoggingClient(
+                bounded, logger);
+
+            return new ChatClientBuilder(monitored)
+                .UseFunctionInvocation(loggerFactory, functions =>
                 {
-                    functionClient.MaximumIterationsPerRequest = 4;
-
-                    functionClient
-                        .MaximumConsecutiveErrorsPerRequest = 0;
-
-                    functionClient.AllowConcurrentInvocation = false;
+                    functions.MaximumIterationsPerRequest = 4;
+                    functions.MaximumConsecutiveErrorsPerRequest = 0;
+                    functions.AllowConcurrentInvocation = false;
                 })
-            .Build(serviceProvider);
+                .UseOpenTelemetry(
+                    loggerFactory: loggerFactory,
+                    sourceName: VibeCastAiTelemetry.SourceName,
+                    configure: client =>
+                    {
+                        client.EnableSensitiveData = false;
+                    })
+                .Build(serviceProvider);
         });
 
         #pragma warning disable MEAI001

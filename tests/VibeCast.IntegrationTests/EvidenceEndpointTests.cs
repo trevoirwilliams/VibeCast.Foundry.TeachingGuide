@@ -1,6 +1,9 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using VibeCast.Infrastructure.AI;
 
 namespace VibeCast.IntegrationTests;
 
@@ -42,6 +45,14 @@ public sealed class EvidenceEndpointTests
             owner.Content.Headers.ContentType?.MediaType);
         Assert.AreEqual("attachment",
             owner.Content.Headers.ContentDisposition?.DispositionType);
+    }
+
+    [TestMethod]
+    public async Task ConfiguredChatClient_UsesTheLimiter()
+    {
+        await using var factory = new VibeCastFactory();
+        var chat = factory.Services.GetRequiredService<IChatClient>();
+        Assert.IsNotNull(chat.GetService<ChatResilienceClient>());
     }
 
     private static async Task<HttpResponseMessage> OpenAs(

@@ -46,7 +46,7 @@ public sealed class ChatResponseLoggingClient(
         catch (OperationCanceledException)
         {
             logger.LogWarning(
-                "Chat request ended because the provider operation " +
+                "Chat request ended because the operation " +
                 "timed out after {ElapsedMilliseconds} ms.",
                 Stopwatch
                     .GetElapsedTime(startedAt)
@@ -66,9 +66,9 @@ public sealed class ChatResponseLoggingClient(
         catch (Exception exception)
         {
             logger.LogError(
-                exception,
-                "Unexpected chat-client failure after " +
+                "Unexpected chat failure ({ErrorType}) after " +
                 "{ElapsedMilliseconds} ms.",
+                exception.GetType().Name,
                 Stopwatch
                     .GetElapsedTime(startedAt)
                     .TotalMilliseconds);
@@ -229,10 +229,10 @@ public sealed class ChatResponseLoggingClient(
         catch (Exception exception)
         {
             logger.LogError(
-                exception,
-                "Unexpected streaming chat-client failure after " +
+                "Unexpected streaming chat failure ({ErrorType}) after " +
                 "{ElapsedMilliseconds} ms. Updates: {UpdateCount}; " +
                 "Characters: {CharacterCount}.",
+                exception.GetType().Name,
                 Stopwatch
                     .GetElapsedTime(startedAt)
                     .TotalMilliseconds,
