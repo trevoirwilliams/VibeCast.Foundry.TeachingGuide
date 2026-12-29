@@ -10,6 +10,9 @@ using VibeCast.Web;
 using VibeCast.Web.Components;
 using VibeCast.Web.Telemetry;
 using VibeCast.Web.Security;
+using VibeCast.Web.Health;
+using VibeCast.Infrastructure.Authentication;
+using Azure.Storage.Blobs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -48,15 +51,23 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
+    if (builder.Environment.IsProduction())
+    {
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    }
     options.LoginPath = "/Account/Login";
     options.LogoutPath = "/Account/Logout";
     options.AccessDeniedPath = "/access-denied";
 });
 
-builder.Services.AddVibeCastInfrastructure(builder.Configuration);
+var access = AzureAccess.ForHost(
+    builder.Environment, builder.Configuration);
+builder.Services.AddVibeCastInfrastructure(
+    builder.Configuration, access);
 builder.AddServiceDefaults(
     VibeCastTelemetry.ActivitySourceName,
-    VibeCastAiTelemetry.SourceName);
+    VibeCastAiTelemetry.SourceName,
+    access.Hosted ? access.Credential : null);
 
 if (builder.Environment.IsDevelopment())
 {
@@ -64,10 +75,25 @@ if (builder.Environment.IsDevelopment())
     builder.AddKeyedAzureBlobContainerClient("data-protection");
     builder.AddVibeCastDataProtection();
 }
-else if (!builder.Environment.IsEnvironment("Testing"))
+else if (access.Hosted)
 {
-    throw new InvalidOperationException(
-        "This local checkpoint requires Development.");
+    string? media = builder.Configuration["MediaStorage:ServiceUri"];
+    if (!AzureAccess.IsResourceEndpoint(media))
+    {
+        throw new InvalidOperationException(
+            "Configure the media account endpoint.");
+    }
+
+    var blobs = new BlobServiceClient(
+        new Uri(media!), access.Credential);
+    builder.Services.AddKeyedSingleton(
+        "media", blobs.GetBlobContainerClient("vibecast-media"));
+    builder.AddHostedDataProtection(access.Credential, blobs.Uri);
+    builder.Services.AddAntiforgery(options =>
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always);
+    builder.Services.AddHealthChecks()
+        .AddCheck<PolicyHealthCheck>("policy",
+            timeout: TimeSpan.FromSeconds(5));
 }
 
 var app = builder.Build();
@@ -93,7 +119,10 @@ if (app.Environment.IsDevelopment())
 if (!app.Environment.IsDevelopment() ||
     !string.IsNullOrEmpty(app.Configuration["HTTPS_PORTS"]))
 {
-    app.UseHttpsRedirection();
+    // Ingress terminates TLS. Internal HTTP probes need a real status.
+    app.UseWhen(ctx => ctx.Request.Path != "/health" &&
+        ctx.Request.Path != "/alive",
+        branch => branch.UseHttpsRedirection());
 }
 app.UseStaticFiles();
 app.UseAuthentication();
